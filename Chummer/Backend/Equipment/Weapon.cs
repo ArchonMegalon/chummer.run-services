@@ -6340,7 +6340,7 @@ namespace Chummer.Backend.Equipment
         /// <summary>
         /// The Weapon's total cost including Accessories and Modifications.
         /// </summary>
-        public decimal TotalCost => OwnCost + WeaponAccessories.Sum(x => x.TotalCost) + Children.Sum(x => x.TotalCost);
+        public decimal TotalCost => Chummer.Backend.BuildLab.LuaScriptEngine.Evaluate<decimal>("Backend/BuildLab/Packs/WeaponTotalCost.lua", this);
 
         /// <summary>
         /// The Weapon's total cost including Accessories and Modifications.
