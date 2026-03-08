@@ -1,3 +1,4 @@
+using Chummer.Run.Contracts.AI;
 using Chummer.Run.AI.Services.Gateway;
 using Chummer.Run.AI.Services.Assets;
 using Chummer.Run.AI.Services.Creative;

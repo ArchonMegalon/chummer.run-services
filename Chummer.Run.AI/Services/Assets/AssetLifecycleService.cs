@@ -34,7 +34,7 @@ public sealed class AssetLifecycleService : IAssetLifecycleService
             throw new ArgumentException("Category is required.", nameof(category));
         }
 
-        var normalizedPolicy = policy ?? new AssetLifecyclePolicy(_defaultCacheTtl, longTermCache: false, MaxBytes: Math.Max(0, content?.Length ?? 0) * 2);
+        var normalizedPolicy = policy ?? new AssetLifecyclePolicy(_defaultCacheTtl, LongTermCache: false, MaxBytes: Math.Max(0, content?.Length ?? 0) * 2);
         var assetId = $"asset_{Guid.NewGuid():N}";
         var version = "1.0";
         var assetState = new AssetState
@@ -51,7 +51,7 @@ public sealed class AssetLifecycleService : IAssetLifecycleService
 
         _assets[assetId] = assetState;
 
-        var expiresAtUtc = normalizedPolicy.CacheTtl > TimeSpan.Zero
+        DateTimeOffset? expiresAtUtc = normalizedPolicy.CacheTtl > TimeSpan.Zero
             ? assetState.CreatedAtUtc + normalizedPolicy.CacheTtl
             : null;
 
@@ -75,7 +75,7 @@ public sealed class AssetLifecycleService : IAssetLifecycleService
             return null;
         }
 
-        var expiresAtUtc = assetState.Policy.CacheTtl > TimeSpan.Zero
+        DateTimeOffset? expiresAtUtc = assetState.Policy.CacheTtl > TimeSpan.Zero
             ? assetState.CreatedAtUtc + assetState.Policy.CacheTtl
             : null;
 

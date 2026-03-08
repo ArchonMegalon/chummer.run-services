@@ -11,9 +11,8 @@ cd "$ROOT_DIR"
 SLN_NAME="Chummer.Run"
 SLN_FILE="$SLN_NAME.sln"
 
-if [ ! -f "$SLN_FILE" ]; then
-  dotnet new sln -n "$SLN_NAME" --format sln
-fi
+rm -f "$SLN_FILE"
+dotnet new sln -n "$SLN_NAME" --format sln
 
 create_project_if_missing() {
   local template="$1"

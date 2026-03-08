@@ -67,8 +67,24 @@ public sealed record HubArtifactDeleteAttemptResponse(
     string Message,
     HubArtifactState State);
 
+public sealed record HubInstallEvent(
+    string ArtifactId,
+    string UserId,
+    DateTimeOffset InstalledAtUtc,
+    bool ActiveRuntimeRef);
+
 public sealed record HubReviewListResponse(
     string ArtifactId,
     double AverageScore,
     int ReviewCount,
     IReadOnlyList<HubReviewResponse> Reviews);
+
+public sealed record HubReviewRequest(
+    string ArtifactId,
+    int Score,
+    string? Comment = null);
+
+public sealed record HubReviewResponse(
+    string ArtifactId,
+    double AverageScore,
+    int ReviewCount);

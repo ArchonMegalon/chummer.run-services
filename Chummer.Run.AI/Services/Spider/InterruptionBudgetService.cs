@@ -1,3 +1,5 @@
+using Chummer.Run.Contracts.AI;
+
 namespace Chummer.Run.AI.Services.Spider;
 
 public sealed record InterruptionBudgetProfile(

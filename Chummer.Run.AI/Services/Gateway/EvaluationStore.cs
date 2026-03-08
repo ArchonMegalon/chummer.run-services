@@ -22,7 +22,7 @@ public sealed class EvaluationStore : IEvaluationStore
             : new[] { "rating_out_of_range" };
 
         var result = new EvaluationResult(request.RequestId, accepted, flags);
-        _results.AddOrUpdate(request.RequestId, result, static (_, existing) => result);
+        _results.AddOrUpdate(request.RequestId, result, (_, _) => result);
 
         return result;
     }
