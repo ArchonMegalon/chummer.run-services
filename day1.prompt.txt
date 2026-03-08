@@ -1,0 +1,6 @@
+System Initialization. Review your `.agent-memory.md` and the `chummer-run-services.design.v2.md` document in the root.
+Your Day 1 Objective is Milestone R-1: Clean-Room Scaffold.
+1. I have already purged the GPL-derived mechanics code from this directory. You are in a clean-room environment.
+2. Initialize a brand new `Chummer.Run.sln` solution file.
+3. Scaffold the following ASP.NET Core Web API projects: `Chummer.Run.Api`, `Chummer.Run.Identity`, `Chummer.Run.Registry`, and `Chummer.Run.AI`.
+4. Stub out the basic controllers for the Hub Registry (Search, GetPreview) and the AI Director (SubmitObservation). Do not implement complex logic yet; just ensure the routing and project structure are sound and that `dotnet build` succeeds.

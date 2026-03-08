@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../chummer-core-engine/Chummer/Chummer.csproj" />
+    <ProjectReference Include="../../chummer-core-engine/Chummer.Contracts/Chummer.Contracts.csproj" />
+  </ItemGroup>
+</Project>

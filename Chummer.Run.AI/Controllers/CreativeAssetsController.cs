@@ -1,0 +1,136 @@
+using Chummer.Run.AI.Services.Assets;
+using Chummer.Run.AI.Services.Creative;
+using Chummer.Run.Contracts.AI;
+using Microsoft.AspNetCore.Mvc;
+using System.Collections.Generic;
+
+namespace Chummer.Run.AI.Controllers;
+
+[ApiController]
+[Route("api/v1/ai/creative")]
+public sealed class CreativeAssetsController : ControllerBase
+{
+    private readonly IPortraitForgeService _portraitForge;
+    private readonly IPacketFactoryService _packetFactory;
+    private readonly IAssetLifecycleService _assetLifecycle;
+    private readonly INewsNetworkService _newsNetworkService;
+    private readonly IRouteCinemaService _routeCinemaService;
+    private readonly IShadowfeedService _shadowfeedService;
+    private readonly INpcMessageVideoService _npcMessageVideoService;
+
+    public CreativeAssetsController(
+        IPortraitForgeService portraitForge,
+        IPacketFactoryService packetFactory,
+        IAssetLifecycleService assetLifecycle,
+        INewsNetworkService newsNetworkService,
+        IRouteCinemaService routeCinemaService,
+        IShadowfeedService shadowfeedService,
+        INpcMessageVideoService npcMessageVideoService)
+    {
+        _portraitForge = portraitForge;
+        _packetFactory = packetFactory;
+        _assetLifecycle = assetLifecycle;
+        _newsNetworkService = newsNetworkService;
+        _routeCinemaService = routeCinemaService;
+        _shadowfeedService = shadowfeedService;
+        _npcMessageVideoService = npcMessageVideoService;
+    }
+
+    [HttpPost("portrait-forge")]
+    [ProducesResponseType<PortraitForgeResult>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<PortraitForgeResult>> ForgePortrait([FromBody] PortraitForgeRequest? request, CancellationToken cancellationToken)
+    {
+        if (request is null)
+        {
+            return BadRequest("Portrait forge request is required.");
+        }
+
+        var result = await _portraitForge.ForgeAsync(request, cancellationToken);
+        return Ok(result);
+    }
+
+    [HttpPost("packet-factory")]
+    [ProducesResponseType<PacketFactoryResult>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<PacketFactoryResult>> CreatePacket([FromBody] PacketFactoryRequest? request, CancellationToken cancellationToken)
+    {
+        if (request is null)
+        {
+            return BadRequest("Packet factory request is required.");
+        }
+
+        var result = await _packetFactory.CreateAsync(request, cancellationToken);
+        return Ok(result);
+    }
+
+    [HttpGet("assets")]
+    [ProducesResponseType<IEnumerable<AssetCatalogItem>>(StatusCodes.Status200OK)]
+    public ActionResult<IEnumerable<AssetCatalogItem>> ListAssets()
+    {
+        return Ok(_assetLifecycle.List());
+    }
+
+    [HttpGet("assets/{assetId}")]
+    [ProducesResponseType<AssetCatalogItem>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public ActionResult<AssetCatalogItem> GetAsset([FromRoute] string assetId)
+    {
+        var entry = _assetLifecycle.Resolve(assetId);
+        return entry is null ? NotFound() : Ok(entry);
+    }
+
+    [HttpPost("news-network/brief")]
+    [ProducesResponseType<NewsBriefResult>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<NewsBriefResult>> CreateNewsBrief(
+        [FromBody] NewsBriefRequest? request,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+        {
+            return BadRequest("News brief request is required.");
+        }
+
+        return Ok(await _newsNetworkService.BuildNewsBriefAsync(request, cancellationToken));
+    }
+
+    [HttpPost("route-cinema")]
+    [ProducesResponseType<RouteCinemaResult>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<RouteCinemaResult>> BuildRouteCinema(
+        [FromBody] RouteCinemaRequest? request,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+        {
+            return BadRequest("Route cinema request is required.");
+        }
+
+        return Ok(await _routeCinemaService.GenerateAsync(request, cancellationToken));
+    }
+
+    [HttpPost("shadowfeed")]
+    [ProducesResponseType<ShadowfeedResult>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<ShadowfeedResult>> DraftShadowfeed(
+        [FromBody] ShadowfeedRequest? request,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+        {
+            return BadRequest("Shadowfeed request is required.");
+        }
+
+        return Ok(await _shadowfeedService.DraftAsync(request, cancellationToken));
+    }
+
+    [HttpPost("npc-message-video")]
+    [ProducesResponseType<NpcVideoMessageResult>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<NpcVideoMessageResult>> BuildNpcMessageVideo(
+        [FromBody] NpcVideoMessageRequest? request,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+        {
+            return BadRequest("NPC message video request is required.");
+        }
+
+        return Ok(await _npcMessageVideoService.CreateAsync(request, cancellationToken));
+    }
+}

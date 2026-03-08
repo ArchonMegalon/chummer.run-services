@@ -1,0 +1,255 @@
+using Chummer.Run.AI.Services.Gateway;
+using Chummer.Run.AI.Services.Lore;
+using Chummer.Run.AI.Services.Session;
+using Chummer.Run.Contracts.AI;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Chummer.Run.AI.Controllers;
+
+[ApiController]
+[Route("api/v1/ai")]
+public sealed class AiGatewayController : ControllerBase
+{
+    private readonly IAiGatewayService _gateway;
+    private readonly IPromptRegistry _promptRegistry;
+    private readonly IConversationStore _conversationStore;
+    private readonly IEvaluationStore _evaluationStore;
+    private readonly IAiBudgetService _budget;
+    private readonly ISessionMemoryService _sessionMemory;
+    private readonly ILoreService _loreService;
+    private readonly IPersonaMemoryService _personaMemoryService;
+
+    public AiGatewayController(
+        IAiGatewayService gateway,
+        IPromptRegistry promptRegistry,
+        IConversationStore conversationStore,
+        IEvaluationStore evaluationStore,
+        IAiBudgetService budget,
+        ISessionMemoryService sessionMemory,
+        ILoreService loreService,
+        IPersonaMemoryService personaMemoryService)
+    {
+        _gateway = gateway;
+        _promptRegistry = promptRegistry;
+        _conversationStore = conversationStore;
+        _evaluationStore = evaluationStore;
+        _budget = budget;
+        _sessionMemory = sessionMemory;
+        _loreService = loreService;
+        _personaMemoryService = personaMemoryService;
+    }
+
+    [HttpGet("status")]
+    [ProducesResponseType<GatewayStatus>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<GatewayStatus>> Status(CancellationToken cancellationToken)
+    {
+        var status = await _gateway.GetStatusAsync();
+        return Ok(status);
+    }
+
+    [HttpPost("route")]
+    [ProducesResponseType<GatewayInvocation>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<GatewayInvocation>> Route([FromBody] ProviderRouteRequest? request, CancellationToken cancellationToken)
+    {
+        if (request is null)
+        {
+            return BadRequest("Route request is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.Purpose) || string.IsNullOrWhiteSpace(request.Prompt))
+        {
+            return BadRequest("Purpose and prompt are required.");
+        }
+
+        var result = await _gateway.ExecuteRouteAsync(request, cancellationToken);
+        return Ok(result);
+    }
+
+    [HttpPost("route/preview")]
+    [ProducesResponseType<GatewayRoutePreview>(StatusCodes.Status200OK)]
+    public ActionResult<GatewayRoutePreview> RoutePreview([FromBody] ProviderRouteRequest? request)
+    {
+        if (request is null)
+        {
+            return BadRequest("Route request is required.");
+        }
+
+        return Ok(_gateway.Preview(request));
+    }
+
+    [HttpGet("prompts")]
+    [ProducesResponseType<IEnumerable<PromptTemplate>>(StatusCodes.Status200OK)]
+    public ActionResult<IEnumerable<PromptTemplate>> PromptTemplates()
+    {
+        return Ok(_promptRegistry.List());
+    }
+
+    [HttpPost("prompts")]
+    [ProducesResponseType<PromptTemplate>(StatusCodes.Status201Created)]
+    public ActionResult<PromptTemplate> UpsertPrompt([FromBody] PromptTemplate? template)
+    {
+        if (template is null)
+        {
+            return BadRequest("Prompt template is required.");
+        }
+
+        _promptRegistry.Register(template);
+        return Created(string.Empty, template);
+    }
+
+    [HttpPost("prompts/preview")]
+    [ProducesResponseType<PromptRenderResult>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public ActionResult<PromptRenderResult> PreviewPrompt([FromBody] PromptRenderRequest? request)
+    {
+        if (request is null)
+        {
+            return BadRequest("Prompt render request is required.");
+        }
+
+        try
+        {
+            var rendered = _promptRegistry.Render(request);
+            return Ok(rendered);
+        }
+        catch (Exception exception)
+        {
+            return BadRequest(exception.Message);
+        }
+    }
+
+    [HttpPost("budget/check")]
+    [ProducesResponseType<BudgetCheckResult>(StatusCodes.Status200OK)]
+    public ActionResult<BudgetCheckResult> CheckBudget([FromBody] BudgetCheckRequest? request)
+    {
+        if (request is null)
+        {
+            return BadRequest("Budget check request is required.");
+        }
+
+        return Ok(_budget.Check(request));
+    }
+
+    [HttpGet("budget/{sessionId}")]
+    [ProducesResponseType<IEnumerable<GatewayBudgetStatus>>(StatusCodes.Status200OK)]
+    public ActionResult<IEnumerable<GatewayBudgetStatus>> BudgetStatus([FromRoute] string sessionId)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId))
+        {
+            return BadRequest("sessionId is required.");
+        }
+
+        return Ok(_budget.StatusesForSession(sessionId));
+    }
+
+    [HttpPost("conversations/{sessionId}/turns")]
+    [ProducesResponseType<ConversationAppendResult>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<ConversationAppendResult>> AddConversationTurn(
+        [FromRoute] string sessionId,
+        [FromBody] ConversationAppendRequest? request,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId))
+        {
+            return BadRequest("sessionId is required.");
+        }
+
+        if (request is null)
+        {
+            return BadRequest("Conversation turn request is required.");
+        }
+
+        var result = await _conversationStore.AppendAsync(sessionId, request, cancellationToken);
+        return Ok(result);
+    }
+
+    [HttpGet("conversations/{sessionId}")]
+    [ProducesResponseType<IEnumerable<ConversationTurn>>(StatusCodes.Status200OK)]
+    public ActionResult<IEnumerable<ConversationTurn>> GetConversation([FromRoute] string sessionId)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId))
+        {
+            return BadRequest("sessionId is required.");
+        }
+
+        return Ok(_conversationStore.GetTurns(sessionId));
+    }
+
+    [HttpPost("evaluations")]
+    [ProducesResponseType<EvaluationResult>(StatusCodes.Status200OK)]
+    public ActionResult<EvaluationResult> RecordEvaluation([FromBody] EvaluationRequest? request)
+    {
+        if (request is null)
+        {
+            return BadRequest("Evaluation request is required.");
+        }
+
+        return Ok(_evaluationStore.Add(request));
+    }
+
+    [HttpGet("evaluations/{requestId}")]
+    [ProducesResponseType<EvaluationResult>(StatusCodes.Status200OK)]
+    public ActionResult<EvaluationResult> GetEvaluation([FromRoute] string requestId)
+    {
+        var result = _evaluationStore.TryGet(requestId);
+        return result is null ? NotFound() : Ok(result);
+    }
+
+    [HttpPost("lore")]
+    [ProducesResponseType<LoreSearchResult>(StatusCodes.Status200OK)]
+    public ActionResult<LoreSearchResult> SearchLore([FromBody] LoreSearchRequest? request)
+    {
+        if (request is null)
+        {
+            request = new LoreSearchRequest();
+        }
+
+        return Ok(_loreService.Search(request));
+    }
+
+    [HttpPost("lore/chunks")]
+    [ProducesResponseType(StatusCodes.Status202Accepted)]
+    public ActionResult<IEnumerable<string>> IngestLore([FromBody] LoreIngestionRequest? request)
+    {
+        if (request is null)
+        {
+            return BadRequest("Lore ingestion request is required.");
+        }
+
+        _loreService.Ingest(request);
+        return Accepted(new[] { request.ChunkId });
+    }
+
+    [HttpPost("persona/{sessionId}/memory")]
+    [ProducesResponseType<PersonaMemoryResult>(StatusCodes.Status200OK)]
+    public ActionResult<PersonaMemoryResult> QueryPersonaMemory(
+        [FromRoute] string sessionId,
+        [FromBody] PersonaMemoryQuery? query)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId))
+        {
+            return BadRequest("sessionId is required.");
+        }
+
+        var effectiveQuery = (query ?? new PersonaMemoryQuery(sessionId)) with
+        {
+            SessionId = sessionId
+        };
+
+        return Ok(_personaMemoryService.Search(sessionId, effectiveQuery));
+    }
+
+    [HttpPost("session-memory/draft")]
+    [ProducesResponseType<SessionMemoryDraftResult>(StatusCodes.Status200OK)]
+    public ActionResult<SessionMemoryDraftResult> DraftFromSession([FromBody] SessionMemoryDraftRequest? request)
+    {
+        if (request is null || string.IsNullOrWhiteSpace(request.SessionId))
+        {
+            return BadRequest("sessionId is required.");
+        }
+
+        var draft = _sessionMemory.Draft(request, request.SceneId);
+        return Ok(draft);
+    }
+}

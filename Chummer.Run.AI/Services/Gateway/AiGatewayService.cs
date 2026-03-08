@@ -1,0 +1,99 @@
+using Chummer.Run.Contracts.AI;
+
+namespace Chummer.Run.AI.Services.Gateway;
+
+public interface IAiGatewayService
+{
+    Task<GatewayInvocation> ExecuteRouteAsync(ProviderRouteRequest request, CancellationToken cancellationToken);
+    GatewayRoutePreview Preview(ProviderRouteRequest request);
+    Task<GatewayStatus> GetStatusAsync();
+}
+
+public sealed class AiGatewayService : IAiGatewayService
+{
+    private readonly IProviderRouter _router;
+    private readonly IReadOnlyList<IProviderAdapter> _providers;
+    private readonly IAiBudgetService _budget;
+    private readonly IPromptRegistry _prompts;
+
+    public AiGatewayService(
+        IProviderRouter router,
+        IEnumerable<IProviderAdapter> providers,
+        IAiBudgetService budget,
+        IPromptRegistry prompts)
+    {
+        _router = router;
+        _providers = providers.ToList();
+        _budget = budget;
+        _prompts = prompts;
+    }
+
+    public async Task<GatewayInvocation> ExecuteRouteAsync(ProviderRouteRequest request, CancellationToken cancellationToken)
+    {
+        var decision = _router.Resolve(request);
+        var providerId = $"route:{request.Purpose}:{request.MaxTokens}";
+        var routeType = request.Purpose;
+        var budgetRequest = new BudgetCheckRequest(
+            SessionId: providerId,
+            EstimatedTokens: request.MaxTokens,
+            Provider: decision.Provider);
+        var budgetResult = _budget.Check(budgetRequest);
+        if (!budgetResult.Allowed)
+        {
+            return new GatewayInvocation(
+                Request: request,
+                Decision: decision,
+                Output: null,
+                Success: false,
+                Error: budgetResult.RejectedReason);
+        }
+
+        var provider = _providers.FirstOrDefault(x => x.Provider == decision.Provider)
+                       ?? throw new InvalidOperationException($"Provider adapter {decision.Provider} is not registered.");
+
+        var requestId = Guid.NewGuid().ToString("N");
+        var output = await provider.GenerateAsync(request, cancellationToken);
+
+        return new GatewayInvocation(
+            Request: request,
+            Decision: decision,
+            Output: output,
+            Success: true,
+            Error: null);
+    }
+
+    public GatewayRoutePreview Preview(ProviderRouteRequest request)
+    {
+        var decision = _router.Resolve(request);
+        var providerId = $"route:{request.Purpose}:{request.MaxTokens}";
+        var budgetResult = _budget.Preview(new BudgetCheckRequest(providerId, request.MaxTokens, decision.Provider));
+        return new GatewayRoutePreview(
+            Request: request,
+            Decision: decision,
+            EstimatedAllowed: budgetResult.Allowed,
+            Reason: budgetResult.RejectedReason ?? "preview pass");
+    }
+
+    public Task<GatewayStatus> GetStatusAsync()
+    {
+        var budgetStatuses = _budget.AllStatuses();
+        var providers = _providers
+            .Select(provider => new ProviderDescriptor(
+                Id: provider.Provider.ToString(),
+                DisplayName: provider.Provider.ToString(),
+                Enabled: provider.Enabled,
+                PrimaryForTooling: provider.PrimaryForStructuredOutput))
+            .ToList();
+
+        var status = new GatewayStatus(
+            Enabled: true,
+            DryRunOnly: false,
+            ActiveConversations: 0,
+            RegisteredProviders: providers,
+            PromptTemplates: _prompts.List().ToArray(),
+            BudgetStatuses: budgetStatuses,
+            UtcNow: DateTimeOffset.UtcNow);
+
+        return Task.FromResult(status);
+    }
+}
