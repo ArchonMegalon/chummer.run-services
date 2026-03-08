@@ -1,5 +1,6 @@
 using Chummer.Run.Contracts.Registry;
 using System.Collections.Concurrent;
+
 namespace Chummer.Run.Registry.Services;
 
 public interface IHubArtifactStore
@@ -35,38 +36,27 @@ public sealed class HubArtifactStore : IHubArtifactStore
     }
 
     private readonly ConcurrentDictionary<string, HubArtifactInternal> _artifacts = new(StringComparer.OrdinalIgnoreCase);
+    private readonly object _sync = new();
 
     public HubArtifactMetadata UpsertArtifact(HubArtifactCreateRequest request)
     {
         var id = $"artifact_{Guid.NewGuid():N}";
+        var now = DateTimeOffset.UtcNow;
 
-        var metadata = _artifacts.AddOrUpdate(
-            id,
-            _ => new HubArtifactInternal
-            {
-                Id = id,
-                Name = request.Name,
-                Kind = request.Kind,
-                Version = request.Version,
-                State = HubArtifactState.Active,
-                Owner = request.Owner,
-                Summary = request.Summary,
-                RuntimeFingerprint = request.RuntimeFingerprint,
-                StateReason = request.StateReason,
-                CreatedAtUtc = DateTimeOffset.UtcNow
-            },
-            (_, existing) =>
-            {
-                existing.Name = request.Name;
-                existing.Kind = request.Kind;
-                existing.Version = request.Version;
-                existing.Owner = request.Owner;
-                existing.Summary = request.Summary;
-                existing.RuntimeFingerprint = request.RuntimeFingerprint;
-                existing.StateReason = request.StateReason;
-                return existing;
-            });
-
+        var metadata = new HubArtifactInternal
+        {
+            Id = id,
+            Name = request.Name,
+            Kind = request.Kind,
+            Version = request.Version,
+            State = HubArtifactState.Active,
+            Owner = request.Owner,
+            Summary = request.Summary,
+            RuntimeFingerprint = request.RuntimeFingerprint,
+            StateReason = request.StateReason,
+            CreatedAtUtc = now
+        };
+        _artifacts[id] = metadata;
         return ToMetadata(metadata);
     }
 
@@ -102,20 +92,20 @@ public sealed class HubArtifactStore : IHubArtifactStore
     {
         if (!_artifacts.TryGetValue(id, out var entry))
         {
-            entry = new HubArtifactInternal
-            {
-                Id = id,
-                Name = "Unknown",
-                Kind = HubArtifactKind.RulePack,
-                Version = "0.0.0",
-                State = HubArtifactState.Active,
-                CreatedAtUtc = DateTimeOffset.UtcNow
-            };
-            _artifacts[id] = entry;
+            return new HubArtifactStateResponse(
+                Id: id,
+                Kind: HubArtifactKind.RulePack,
+                Version: "0.0.0",
+                State: HubArtifactState.Active,
+                StateReason: $"Artifact '{id}' was not found.");
         }
 
-        entry.State = request.TargetState;
-        entry.StateReason = request.Reason;
+        lock (_sync)
+        {
+            entry.State = request.TargetState;
+            entry.StateReason = request.Reason;
+        }
+
         return new HubArtifactStateResponse(
             Id: id,
             Kind: entry.Kind,
@@ -150,13 +140,17 @@ public sealed class HubArtifactStore : IHubArtifactStore
                 State: entry.State);
         }
 
-        entry.State = HubArtifactState.BannedButRetained;
+        lock (_sync)
+        {
+            entry.State = HubArtifactState.BannedButRetained;
+        }
+
         return new HubArtifactDeleteAttemptResponse(
             Id: id,
-            Accepted: false,
-            Message: "Hard-delete is disabled. Artifact marked for retention.",
+            Accepted: true,
+            Message: "Hard-delete is disabled. Artifact was moved to retained state.",
             State: entry.State);
-        }
+    }
 
     public HubArtifactIdentifier RegisterInstall(string id, HubInstallEvent installEvent)
     {
@@ -174,10 +168,13 @@ public sealed class HubArtifactStore : IHubArtifactStore
             _artifacts[id] = entry;
         }
 
-        entry.InstallCount++;
-        if (installEvent.ActiveRuntimeRef)
+        lock (_sync)
         {
-            entry.ActiveRuntimeRefCount++;
+            entry.InstallCount++;
+            if (installEvent.ActiveRuntimeRef)
+            {
+                entry.ActiveRuntimeRefCount++;
+            }
         }
 
         return new HubArtifactIdentifier(
@@ -190,43 +187,54 @@ public sealed class HubArtifactStore : IHubArtifactStore
     {
         if (!_artifacts.TryGetValue(artifactId, out var entry))
         {
-            entry = new HubArtifactInternal
-            {
-                Id = artifactId,
-                Name = "Unknown",
-                Kind = HubArtifactKind.RulePack,
-                Version = "0.0.0",
-                State = HubArtifactState.Active,
-                CreatedAtUtc = DateTimeOffset.UtcNow
-            };
-            _artifacts[artifactId] = entry;
+            return new HubReviewListResponse(
+                ArtifactId: artifactId,
+                AverageScore: 0,
+                ReviewCount: 0,
+                Reviews: Array.Empty<HubReviewResponse>());
         }
 
         if (request.Score is >= 0 and <= 10)
         {
-            entry.ReviewScores.Add(request.Score);
+            lock (_sync)
+            {
+                entry.ReviewScores.Add(request.Score);
+            }
         }
 
-        var average = entry.ReviewScores.Count == 0 ? 0 : entry.ReviewScores.Average();
+        double average;
+        int reviewCount;
+        lock (_sync)
+        {
+            reviewCount = entry.ReviewScores.Count;
+            average = reviewCount == 0 ? 0 : entry.ReviewScores.Average();
+        }
+
         var reviews = new List<HubReviewResponse>
         {
             new(
                 ArtifactId: artifactId,
                 AverageScore: average,
-                ReviewCount: entry.ReviewScores.Count)
+                ReviewCount: reviewCount)
         };
         return new HubReviewListResponse(
             ArtifactId: artifactId,
             AverageScore: average,
-            ReviewCount: entry.ReviewScores.Count,
+            ReviewCount: reviewCount,
             Reviews: reviews);
     }
 
     private static string NormalizeQuery(string? query) => (query ?? string.Empty).Trim();
 
-    private static HubArtifactMetadata ToMetadata(HubArtifactInternal internalState)
+    private HubArtifactMetadata ToMetadata(HubArtifactInternal internalState)
     {
-        var averageScore = internalState.ReviewScores.Count == 0 ? 0 : internalState.ReviewScores.Average();
+        int reviewCount;
+        double averageScore;
+        lock (_sync)
+        {
+            reviewCount = internalState.ReviewScores.Count;
+            averageScore = reviewCount == 0 ? 0 : internalState.ReviewScores.Average();
+        }
         return new HubArtifactMetadata(
             Id: internalState.Id,
             Name: internalState.Name,
@@ -239,7 +247,7 @@ public sealed class HubArtifactStore : IHubArtifactStore
             StateReason: internalState.StateReason,
             InstallCount: internalState.InstallCount,
             ActiveRuntimeRefCount: internalState.ActiveRuntimeRefCount,
-            ReviewCount: internalState.ReviewScores.Count,
+            ReviewCount: reviewCount,
             AverageReviewScore: averageScore,
             CreatedAtUtc: internalState.CreatedAtUtc);
     }

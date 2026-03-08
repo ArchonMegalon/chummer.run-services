@@ -12,11 +12,11 @@ public interface IRouteCinemaService
 
 public sealed class RouteCinemaService : IRouteCinemaService
 {
-    private readonly IAssetLifecycleService _assetLifecycle;
+    private readonly IMediaRenderJobService _mediaRenderJobs;
 
-    public RouteCinemaService(IAssetLifecycleService assetLifecycle)
+    public RouteCinemaService(IMediaRenderJobService mediaRenderJobs)
     {
-        _assetLifecycle = assetLifecycle;
+        _mediaRenderJobs = mediaRenderJobs;
     }
 
     public async Task<RouteCinemaResult> GenerateAsync(
@@ -47,12 +47,16 @@ public sealed class RouteCinemaService : IRouteCinemaService
         };
 
         var serialized = System.Text.Json.JsonSerializer.Serialize(routePayload);
-        var stored = await _assetLifecycle.StoreAsync(
-            category: "route-cinema/asset",
-            content: serialized,
-            source: request.CampaignId,
-            policy: new AssetLifecyclePolicy(TimeSpan.FromDays(7), false, 5_000_000),
-            cancellationToken: cancellationToken);
+        var job = await _mediaRenderJobs.EnqueueAsync(
+            new MediaRenderJobEnqueueRequest(
+                JobType: MediaRenderJobType.RouteCinemaVideo,
+                DeduplicationKey: BuildDeduplicationKey(request),
+                Category: "route-cinema/asset",
+                Payload: serialized,
+                Source: request.CampaignId,
+                CacheTtl: TimeSpan.FromDays(7),
+                MaxBytes: 5_000_000),
+            cancellationToken);
 
         return new RouteCinemaResult(
             CampaignId: request.CampaignId,
@@ -61,9 +65,14 @@ public sealed class RouteCinemaService : IRouteCinemaService
             SceneContext: request.SceneContext,
             Waypoints: waypoints,
             WaypointScript: script,
-            RouteVideoAssetId: stored.AssetId,
+            RouteVideoAssetId: job.AssetId,
+            RouteVideoJobId: job.JobId,
+            RouteVideoJobState: job.State,
             CacheTtl: TimeSpan.FromDays(7));
     }
+
+    private static string BuildDeduplicationKey(RouteCinemaRequest request) =>
+        $"route-cinema::{request.CampaignId.Trim()}::{request.SourceNode.Trim()}::{request.TargetNode.Trim()}::{request.SceneContext.Trim()}";
 
     private static List<string> BuildWaypoints(string source, string target)
     {

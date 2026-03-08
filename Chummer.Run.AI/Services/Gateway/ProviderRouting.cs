@@ -22,21 +22,29 @@ public sealed class ProviderRouter : IProviderRouter
 
     public ProviderRouter(IConfiguration configuration)
     {
-        var section = configuration.GetSection("AiGateway:Providers");
+        var section = ResolveProvidersSection(configuration);
         _providerEnabled = new Dictionary<AiProvider, bool>
         {
-            [AiProvider.AiMagicx] = section.GetValue<bool?>("AiMagicx:Enabled") ?? true,
-            [AiProvider.OneMinAi] = section.GetValue<bool?>("OneMinAi:Enabled") ?? true,
-            [AiProvider.BrowserAct] = section.GetValue<bool?>("BrowserAct:Enabled") ?? false,
-            [AiProvider.ChatPlayground] = section.GetValue<bool?>("ChatPlayground:Enabled") ?? false,
-            [AiProvider.PromptingSystems] = section.GetValue<bool?>("PromptingSystems:Enabled") ?? false,
-            [AiProvider.MarkupGo] = section.GetValue<bool?>("MarkupGo:Enabled") ?? false,
-            [AiProvider.PeekShot] = section.GetValue<bool?>("PeekShot:Enabled") ?? false
+            [AiProvider.AiMagicx] = IsEnabled(section, AiProvider.AiMagicx),
+            [AiProvider.OneMinAi] = IsEnabled(section, AiProvider.OneMinAi),
+            [AiProvider.BrowserAct] = IsEnabled(section, AiProvider.BrowserAct),
+            [AiProvider.ChatPlayground] = IsEnabled(section, AiProvider.ChatPlayground),
+            [AiProvider.PromptingSystems] = IsEnabled(section, AiProvider.PromptingSystems),
+            [AiProvider.MarkupGo] = IsEnabled(section, AiProvider.MarkupGo),
+            [AiProvider.PeekShot] = IsEnabled(section, AiProvider.PeekShot)
         };
     }
 
     public ProviderRouteDecision Resolve(ProviderRouteRequest request)
     {
+        if (_providerEnabled.Values.All(enabled => !enabled))
+        {
+            return new ProviderRouteDecision(
+                Provider: AiProvider.AiMagicx,
+                Reason: "No provider adapters are enabled in config.",
+                FallbackUsed: true);
+        }
+
         var preferred = ParsePreferred(request.PreferredProvider);
         if (preferred.HasValue && IsEnabled(preferred.Value))
         {
@@ -78,9 +86,17 @@ public sealed class ProviderRouter : IProviderRouter
                 FallbackUsed: true);
         }
 
+        if (IsEnabled(AiProvider.BrowserAct))
+        {
+            return new ProviderRouteDecision(
+                Provider: AiProvider.BrowserAct,
+                Reason: "No preferred provider available; browser adapter selected as last-chance path.",
+                FallbackUsed: true);
+        }
+
         return new ProviderRouteDecision(
-            Provider: AiProvider.BrowserAct,
-            Reason: "No preferred provider available; browser adapter selected as last-chance path.",
+            Provider: AiProvider.AiMagicx,
+            Reason: "No configured fallback enabled; routed to primary provider for evaluation only.",
             FallbackUsed: true);
     }
 
@@ -111,6 +127,41 @@ public sealed class ProviderRouter : IProviderRouter
             : preferredProvider.Equals("1minai", StringComparison.OrdinalIgnoreCase)
                 ? AiProvider.OneMinAi
                 : null;
+    }
+
+    private static IConfigurationSection ResolveProvidersSection(IConfiguration configuration)
+    {
+        var section = configuration.GetSection("AiGateway:Providers");
+        if (section.Exists())
+        {
+            return section;
+        }
+
+        return configuration.GetSection("Providers");
+    }
+
+    private static bool IsEnabled(IConfigurationSection section, AiProvider provider)
+    {
+        var providerKey = provider switch
+        {
+            AiProvider.AiMagicx => "AiMagicx",
+            AiProvider.OneMinAi => "OneMinAi",
+            AiProvider.BrowserAct => "BrowserAct",
+            AiProvider.ChatPlayground => "ChatPlayground",
+            AiProvider.PromptingSystems => "PromptingSystems",
+            AiProvider.MarkupGo => "MarkupGo",
+            AiProvider.PeekShot => "PeekShot",
+            _ => provider.ToString()
+        };
+
+        var defaultEnabled = provider switch
+        {
+            AiProvider.AiMagicx => true,
+            AiProvider.OneMinAi => true,
+            _ => false
+        };
+
+        return section.GetValue<bool?>($"{providerKey}:Enabled") ?? defaultEnabled;
     }
 }
 

@@ -17,43 +17,43 @@ builder.Services.AddSingleton<IProviderRouter, ProviderRouter>();
 builder.Services.AddSingleton<IProviderAdapter>(sp =>
 {
     var configuration = sp.GetRequiredService<IConfiguration>();
-    var section = configuration.GetSection("AiGateway:Providers");
+    var section = ResolveProviderSection(configuration);
     return new MockProviderAdapter(AiProvider.AiMagicx, section.GetValue<bool?>("AiMagicx:Enabled") ?? true, true);
 });
 builder.Services.AddSingleton<IProviderAdapter>(sp =>
 {
     var configuration = sp.GetRequiredService<IConfiguration>();
-    var section = configuration.GetSection("AiGateway:Providers");
+    var section = ResolveProviderSection(configuration);
     return new MockProviderAdapter(AiProvider.OneMinAi, section.GetValue<bool?>("OneMinAi:Enabled") ?? true, true);
 });
 builder.Services.AddSingleton<IProviderAdapter>(sp =>
 {
     var configuration = sp.GetRequiredService<IConfiguration>();
-    var section = configuration.GetSection("AiGateway:Providers");
+    var section = ResolveProviderSection(configuration);
     return new MockProviderAdapter(AiProvider.BrowserAct, section.GetValue<bool?>("BrowserAct:Enabled") ?? false, false);
 });
 builder.Services.AddSingleton<IProviderAdapter>(sp =>
 {
     var configuration = sp.GetRequiredService<IConfiguration>();
-    var section = configuration.GetSection("AiGateway:Providers");
+    var section = ResolveProviderSection(configuration);
     return new MockProviderAdapter(AiProvider.ChatPlayground, section.GetValue<bool?>("ChatPlayground:Enabled") ?? false, false);
 });
 builder.Services.AddSingleton<IProviderAdapter>(sp =>
 {
     var configuration = sp.GetRequiredService<IConfiguration>();
-    var section = configuration.GetSection("AiGateway:Providers");
+    var section = ResolveProviderSection(configuration);
     return new MockProviderAdapter(AiProvider.PromptingSystems, section.GetValue<bool?>("PromptingSystems:Enabled") ?? false, false);
 });
 builder.Services.AddSingleton<IProviderAdapter>(sp =>
 {
     var configuration = sp.GetRequiredService<IConfiguration>();
-    var section = configuration.GetSection("AiGateway:Providers");
+    var section = ResolveProviderSection(configuration);
     return new MockProviderAdapter(AiProvider.MarkupGo, section.GetValue<bool?>("MarkupGo:Enabled") ?? false, false);
 });
 builder.Services.AddSingleton<IProviderAdapter>(sp =>
 {
     var configuration = sp.GetRequiredService<IConfiguration>();
-    var section = configuration.GetSection("AiGateway:Providers");
+    var section = ResolveProviderSection(configuration);
     return new MockProviderAdapter(AiProvider.PeekShot, section.GetValue<bool?>("PeekShot:Enabled") ?? false, false);
 });
 builder.Services.AddSingleton<IPromptRegistry, PromptRegistry>();
@@ -62,6 +62,7 @@ builder.Services.AddSingleton<IAiBudgetService, AiBudgetService>();
 builder.Services.AddSingleton<IConversationStore, ConversationStore>();
 builder.Services.AddSingleton<IEvaluationStore, EvaluationStore>();
 builder.Services.AddSingleton<IAssetLifecycleService, AssetLifecycleService>();
+builder.Services.AddSingleton<IMediaRenderJobService, MediaRenderJobService>();
 builder.Services.AddSingleton<IPortraitForgeService, PortraitForgeService>();
 builder.Services.AddSingleton<IPacketFactoryService, PacketFactoryService>();
 builder.Services.AddSingleton<INewsNetworkService, NewsNetworkService>();
@@ -70,6 +71,7 @@ builder.Services.AddSingleton<IShadowfeedService, ShadowfeedService>();
 builder.Services.AddSingleton<INpcMessageVideoService, NpcMessageVideoService>();
 builder.Services.AddSingleton<ISessionLedgerService, SessionLedgerService>();
 builder.Services.AddSingleton<ISessionMemoryService, SessionMemoryService>();
+builder.Services.AddSingleton<ISessionRuntimeBundleService, SessionRuntimeBundleService>();
 builder.Services.AddSingleton<IFastSignalDetector, FastSignalDetector>();
 builder.Services.AddSingleton<IDirectorPolicyEngine, DirectorPolicyEngine>();
 builder.Services.AddSingleton<IInterruptionBudgetService, InterruptionBudgetService>();
@@ -84,19 +86,19 @@ builder.Services.AddSingleton<ITranscriptionProvider, LocalTranscriptionProvider
 
 builder.Services.AddHttpClient<IBrowserActClient, BrowserActClient>(client =>
 {
-    var baseUrl = builder.Configuration["Providers:BrowserAct:BaseUrl"] ?? "https://api.browseract.example";
+    var baseUrl = ResolveProviderSetting(builder.Configuration, "BrowserAct", "BaseUrl", "https://api.browseract.example");
     client.BaseAddress = new Uri(baseUrl, UriKind.Absolute);
 });
 
 builder.Services.AddHttpClient<IPeekShotClient, PeekShotClient>(client =>
 {
-    var baseUrl = builder.Configuration["Providers:PeekShot:BaseUrl"] ?? "https://api.peekshot.example";
+    var baseUrl = ResolveProviderSetting(builder.Configuration, "PeekShot", "BaseUrl", "https://api.peekshot.example");
     client.BaseAddress = new Uri(baseUrl, UriKind.Absolute);
 });
 
 builder.Services.AddHttpClient<IMarkupGoClient, MarkupGoClient>(client =>
 {
-    var baseUrl = builder.Configuration["Providers:MarkupGo:BaseUrl"] ?? "https://api.markupgo.example";
+    var baseUrl = ResolveProviderSetting(builder.Configuration, "MarkupGo", "BaseUrl", "https://api.markupgo.example");
     client.BaseAddress = new Uri(baseUrl, UriKind.Absolute);
 });
 
@@ -111,3 +113,24 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+
+static IConfigurationSection ResolveProviderSection(IConfiguration configuration)
+{
+    var section = configuration.GetSection("AiGateway:Providers");
+    if (section.Exists())
+    {
+        return section;
+    }
+
+    return configuration.GetSection("Providers");
+}
+
+static string ResolveProviderSetting(
+    IConfiguration configuration,
+    string provider,
+    string key,
+    string fallback)
+{
+    var section = ResolveProviderSection(configuration);
+    return section[$"{provider}:{key}"] ?? fallback;
+}

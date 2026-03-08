@@ -31,10 +31,9 @@ public sealed class AiGatewayService : IAiGatewayService
     public async Task<GatewayInvocation> ExecuteRouteAsync(ProviderRouteRequest request, CancellationToken cancellationToken)
     {
         var decision = _router.Resolve(request);
-        var providerId = $"route:{request.Purpose}:{request.MaxTokens}";
-        var routeType = request.Purpose;
+        var budgetSessionId = ResolveBudgetSessionId(request.SessionId, request);
         var budgetRequest = new BudgetCheckRequest(
-            SessionId: providerId,
+            SessionId: budgetSessionId,
             EstimatedTokens: request.MaxTokens,
             Provider: decision.Provider);
         var budgetResult = _budget.Check(budgetRequest);
@@ -50,8 +49,16 @@ public sealed class AiGatewayService : IAiGatewayService
 
         var provider = _providers.FirstOrDefault(x => x.Provider == decision.Provider)
                        ?? throw new InvalidOperationException($"Provider adapter {decision.Provider} is not registered.");
+        if (!provider.Enabled)
+        {
+            return new GatewayInvocation(
+                Request: request,
+                Decision: decision,
+                Output: null,
+                Success: false,
+                Error: $"{decision.Provider} is not enabled in the current runtime configuration.");
+        }
 
-        var requestId = Guid.NewGuid().ToString("N");
         var output = await provider.GenerateAsync(request, cancellationToken);
 
         return new GatewayInvocation(
@@ -65,8 +72,11 @@ public sealed class AiGatewayService : IAiGatewayService
     public GatewayRoutePreview Preview(ProviderRouteRequest request)
     {
         var decision = _router.Resolve(request);
-        var providerId = $"route:{request.Purpose}:{request.MaxTokens}";
-        var budgetResult = _budget.Preview(new BudgetCheckRequest(providerId, request.MaxTokens, decision.Provider));
+        var budgetSessionId = ResolveBudgetSessionId(request.SessionId, request);
+        var budgetResult = _budget.Preview(new BudgetCheckRequest(
+            SessionId: budgetSessionId,
+            EstimatedTokens: request.MaxTokens,
+            Provider: decision.Provider));
         return new GatewayRoutePreview(
             Request: request,
             Decision: decision,
@@ -96,4 +106,9 @@ public sealed class AiGatewayService : IAiGatewayService
 
         return Task.FromResult(status);
     }
+
+    private static string ResolveBudgetSessionId(string? requestedSessionId, ProviderRouteRequest request) =>
+        !string.IsNullOrWhiteSpace(requestedSessionId)
+            ? requestedSessionId
+            : $"route:{request.Purpose}";
 }

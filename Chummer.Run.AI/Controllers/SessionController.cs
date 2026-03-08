@@ -10,11 +10,16 @@ public sealed class SessionController : ControllerBase
 {
     private readonly ISessionLedgerService _ledgerService;
     private readonly ISessionMemoryService _memoryService;
+    private readonly ISessionRuntimeBundleService _runtimeBundleService;
 
-    public SessionController(ISessionLedgerService ledgerService, ISessionMemoryService memoryService)
+    public SessionController(
+        ISessionLedgerService ledgerService,
+        ISessionMemoryService memoryService,
+        ISessionRuntimeBundleService runtimeBundleService)
     {
         _ledgerService = ledgerService;
         _memoryService = memoryService;
+        _runtimeBundleService = runtimeBundleService;
     }
 
     [HttpPost("events")]
@@ -52,5 +57,19 @@ public sealed class SessionController : ControllerBase
         }
 
         return Ok(_memoryService.Draft(request, request.SceneId));
+    }
+
+    [HttpGet("runtime-bundle/{sessionId}/{sceneId}")]
+    [ProducesResponseType<SessionRuntimeBundleResponse>(StatusCodes.Status200OK)]
+    public ActionResult<SessionRuntimeBundleResponse> GetRuntimeBundle(
+        [FromRoute] string sessionId,
+        [FromRoute] string sceneId)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId) || string.IsNullOrWhiteSpace(sceneId))
+        {
+            return BadRequest("sessionId and sceneId are required.");
+        }
+
+        return Ok(_runtimeBundleService.ResolveBundle(sessionId, sceneId));
     }
 }

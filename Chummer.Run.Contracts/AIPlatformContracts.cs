@@ -27,6 +27,7 @@ public sealed record ProviderRouteRequest(
     string Prompt,
     bool StructuredOutput,
     int MaxTokens,
+    string? SessionId = null,
     string? PreferredProvider = null,
     double Temperature = 0.25);
 
@@ -238,6 +239,42 @@ public sealed record AssetRenderResult(
     string Url,
     AssetLifecyclePolicy? Policy = null);
 
+public enum MediaRenderJobType
+{
+    NewsBriefVideo,
+    RouteCinemaVideo,
+    NpcMessageVideo
+}
+
+public enum MediaRenderJobState
+{
+    Queued,
+    Running,
+    Succeeded,
+    Failed,
+    Expired
+}
+
+public sealed record MediaRenderJobEnqueueRequest(
+    MediaRenderJobType JobType,
+    string DeduplicationKey,
+    string Category,
+    string Payload,
+    string Source,
+    TimeSpan? CacheTtl = null,
+    int MaxBytes = 0);
+
+public sealed record MediaRenderJobStatus(
+    string JobId,
+    MediaRenderJobType JobType,
+    MediaRenderJobState State,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset? StartedAtUtc,
+    DateTimeOffset? CompletedAtUtc,
+    string? AssetId,
+    TimeSpan? CacheTtl,
+    string? Error);
+
 public sealed record PacketFactoryRequest(
     string Title,
     string Subject,
@@ -266,7 +303,9 @@ public sealed record RouteCinemaResult(
     string SceneContext,
     IReadOnlyList<string> Waypoints,
     IReadOnlyList<string> WaypointScript,
-    string RouteVideoAssetId,
+    string? RouteVideoAssetId,
+    string RouteVideoJobId,
+    MediaRenderJobState RouteVideoJobState,
     TimeSpan? CacheTtl);
 
 public sealed record NewsItem(
@@ -284,7 +323,9 @@ public sealed record NewsBriefResult(
     string ShortRecap,
     string LongRecap,
     string InUniverseBulletin,
-    string? VideoAssetId);
+    string? VideoAssetId,
+    string VideoJobId,
+    MediaRenderJobState VideoJobState);
 
 public sealed record ShadowfeedRequest(
     string CampaignId,
@@ -316,7 +357,9 @@ public sealed record NpcVideoMessageResult(
     string SessionId,
     string SceneId,
     string NpcId,
-    string VideoAssetId,
+    string? VideoAssetId,
+    string VideoJobId,
+    MediaRenderJobState VideoJobState,
     string Script,
     double Confidence,
     TimeSpan? CacheTtl);

@@ -34,7 +34,7 @@ public sealed class AssetLifecycleService : IAssetLifecycleService
             throw new ArgumentException("Category is required.", nameof(category));
         }
 
-        var normalizedPolicy = policy ?? new AssetLifecyclePolicy(_defaultCacheTtl, LongTermCache: false, MaxBytes: Math.Max(0, content?.Length ?? 0) * 2);
+        var normalizedPolicy = policy ?? new AssetLifecyclePolicy(_defaultCacheTtl, LongTermCache: false, MaxBytes: Math.Max(0, content.Length) * 2);
         var assetId = $"asset_{Guid.NewGuid():N}";
         var version = "1.0";
         var assetState = new AssetState
@@ -96,16 +96,9 @@ public sealed class AssetLifecycleService : IAssetLifecycleService
     }
 
     public IReadOnlyList<AssetCatalogItem> List() =>
-        _assets
-            .Values
-            .Select(state => new AssetCatalogItem(
-                AssetId: state.AssetId,
-                Url: state.Url,
-                Category: state.Category,
-                Version: state.Version,
-                Source: state.Source,
-                Policy: state.Policy,
-                CreatedAtUtc: state.CreatedAtUtc,
-                ExpiresAtUtc: state.Policy.CacheTtl > TimeSpan.Zero ? state.CreatedAtUtc + state.Policy.CacheTtl : null))
+        _assets.Keys
+            .Select(Resolve)
+            .Where(static item => item is not null)
+            .Cast<AssetCatalogItem>()
             .ToList();
 }

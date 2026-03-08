@@ -12,11 +12,11 @@ public interface INewsNetworkService
 
 public sealed class NewsNetworkService : INewsNetworkService
 {
-    private readonly IAssetLifecycleService _assetLifecycle;
+    private readonly IMediaRenderJobService _mediaRenderJobs;
 
-    public NewsNetworkService(IAssetLifecycleService assetLifecycle)
+    public NewsNetworkService(IMediaRenderJobService mediaRenderJobs)
     {
-        _assetLifecycle = assetLifecycle;
+        _mediaRenderJobs = mediaRenderJobs;
     }
 
     public async Task<NewsBriefResult> BuildNewsBriefAsync(
@@ -38,20 +38,33 @@ public sealed class NewsNetworkService : INewsNetworkService
         var longRecap = BuildLongRecap(items);
         var inUniverse = BuildInUniverseBulletin(items);
 
-        var policy = new AssetLifecyclePolicy(TimeSpan.FromDays(3), false, 8_000_000);
-        var asset = await _assetLifecycle.StoreAsync(
-            category: "news/video",
-            content: BuildVideoScript(items),
-            source: request.CampaignId,
-            policy: policy,
-            cancellationToken: cancellationToken);
+        var job = await _mediaRenderJobs.EnqueueAsync(
+            new MediaRenderJobEnqueueRequest(
+                JobType: MediaRenderJobType.NewsBriefVideo,
+                DeduplicationKey: BuildDeduplicationKey(request.CampaignId, items),
+                Category: "news/video",
+                Payload: BuildVideoScript(items),
+                Source: request.CampaignId,
+                CacheTtl: TimeSpan.FromDays(3),
+                MaxBytes: 8_000_000),
+            cancellationToken);
 
         return new NewsBriefResult(
             CampaignId: request.CampaignId,
             ShortRecap: shortRecap,
             LongRecap: longRecap,
             InUniverseBulletin: inUniverse,
-            VideoAssetId: asset.AssetId);
+            VideoAssetId: job.AssetId,
+            VideoJobId: job.JobId,
+            VideoJobState: job.State);
+    }
+
+    private static string BuildDeduplicationKey(string campaignId, IReadOnlyList<NewsItem> items)
+    {
+        var titles = items
+            .Select(static item => $"{item.Source.Trim()}::{item.Title.Trim()}")
+            .Take(6);
+        return $"news-brief::{campaignId.Trim()}::{string.Join("||", titles)}";
     }
 
     private static string BuildLongRecap(List<NewsItem> items)

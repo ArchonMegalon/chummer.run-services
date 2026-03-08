@@ -13,6 +13,7 @@ public sealed class CreativeAssetsController : ControllerBase
     private readonly IPortraitForgeService _portraitForge;
     private readonly IPacketFactoryService _packetFactory;
     private readonly IAssetLifecycleService _assetLifecycle;
+    private readonly IMediaRenderJobService _mediaRenderJobs;
     private readonly INewsNetworkService _newsNetworkService;
     private readonly IRouteCinemaService _routeCinemaService;
     private readonly IShadowfeedService _shadowfeedService;
@@ -22,6 +23,7 @@ public sealed class CreativeAssetsController : ControllerBase
         IPortraitForgeService portraitForge,
         IPacketFactoryService packetFactory,
         IAssetLifecycleService assetLifecycle,
+        IMediaRenderJobService mediaRenderJobs,
         INewsNetworkService newsNetworkService,
         IRouteCinemaService routeCinemaService,
         IShadowfeedService shadowfeedService,
@@ -30,6 +32,7 @@ public sealed class CreativeAssetsController : ControllerBase
         _portraitForge = portraitForge;
         _packetFactory = packetFactory;
         _assetLifecycle = assetLifecycle;
+        _mediaRenderJobs = mediaRenderJobs;
         _newsNetworkService = newsNetworkService;
         _routeCinemaService = routeCinemaService;
         _shadowfeedService = shadowfeedService;
@@ -76,6 +79,22 @@ public sealed class CreativeAssetsController : ControllerBase
     {
         var entry = _assetLifecycle.Resolve(assetId);
         return entry is null ? NotFound() : Ok(entry);
+    }
+
+    [HttpGet("media-jobs")]
+    [ProducesResponseType<IEnumerable<MediaRenderJobStatus>>(StatusCodes.Status200OK)]
+    public ActionResult<IEnumerable<MediaRenderJobStatus>> ListMediaJobs()
+    {
+        return Ok(_mediaRenderJobs.List());
+    }
+
+    [HttpGet("media-jobs/{jobId}")]
+    [ProducesResponseType<MediaRenderJobStatus>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public ActionResult<MediaRenderJobStatus> GetMediaJob([FromRoute] string jobId)
+    {
+        var job = _mediaRenderJobs.Get(jobId);
+        return job is null ? NotFound() : Ok(job);
     }
 
     [HttpPost("news-network/brief")]

@@ -13,11 +13,11 @@ public interface INpcMessageVideoService
 
 public sealed class NpcMessageVideoService : INpcMessageVideoService
 {
-    private readonly IAssetLifecycleService _assetLifecycle;
+    private readonly IMediaRenderJobService _mediaRenderJobs;
 
-    public NpcMessageVideoService(IAssetLifecycleService assetLifecycle)
+    public NpcMessageVideoService(IMediaRenderJobService mediaRenderJobs)
     {
-        _assetLifecycle = assetLifecycle;
+        _mediaRenderJobs = mediaRenderJobs;
     }
 
     public async Task<NpcVideoMessageResult> CreateAsync(
@@ -53,22 +53,31 @@ public sealed class NpcMessageVideoService : INpcMessageVideoService
             .AppendLine("</npc-video>")
             .ToString();
 
-        var stored = await _assetLifecycle.StoreAsync(
-            category: "npc/video",
-            content: rendered,
-            source: request.SessionId,
-            policy: new AssetLifecyclePolicy(TimeSpan.FromDays(14), true, 12_000_000),
-            cancellationToken: cancellationToken);
+        var job = await _mediaRenderJobs.EnqueueAsync(
+            new MediaRenderJobEnqueueRequest(
+                JobType: MediaRenderJobType.NpcMessageVideo,
+                DeduplicationKey: BuildDeduplicationKey(request, safeStyle),
+                Category: "npc/video",
+                Payload: rendered,
+                Source: request.SessionId,
+                CacheTtl: TimeSpan.FromDays(14),
+                MaxBytes: 12_000_000),
+            cancellationToken);
 
         return new NpcVideoMessageResult(
             SessionId: request.SessionId,
             SceneId: request.SceneId,
             NpcId: request.NpcId,
-            VideoAssetId: stored.AssetId,
+            VideoAssetId: job.AssetId,
+            VideoJobId: job.JobId,
+            VideoJobState: job.State,
             Script: System.Text.Json.JsonSerializer.Serialize(payload),
             Confidence: 0.77d,
             CacheTtl: TimeSpan.FromDays(14));
     }
+
+    private static string BuildDeduplicationKey(NpcVideoMessageRequest request, string style) =>
+        $"npc-video::{request.SessionId.Trim()}::{request.SceneId.Trim()}::{request.NpcId.Trim()}::{style.Trim()}::{request.MessageText.Trim()}";
 
     private static string BuildScript(string npcId, string message, string style, string sceneId) =>
         $"NPC[{npcId}] in scene {sceneId}: speak with {style} tone. Message: '{message}'. Include 2-second hold before send.";
