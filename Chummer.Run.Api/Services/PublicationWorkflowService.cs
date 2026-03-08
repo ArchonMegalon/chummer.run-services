@@ -8,10 +8,24 @@ public interface IPublicationWorkflowService
     PublicationRecordResponse Submit(PublicationSubmissionRequest request);
     PublicationRecordResponse? Get(string publicationId);
     IReadOnlyList<PublicationRecordResponse> List(PublicationState? state);
-    PublicationRecordResponse? Review(string publicationId, PublicationReviewRequest request);
-    PublicationRecordResponse? Publish(string publicationId, PublicationPublishRequest request);
-    PublicationRecordResponse? Moderate(string publicationId, PublicationModerationRequest request);
+    PublicationMutationResult Review(string publicationId, PublicationReviewRequest request, string? ifMatch = null);
+    PublicationMutationResult Publish(string publicationId, PublicationPublishRequest request, string? ifMatch = null);
+    PublicationMutationResult Moderate(string publicationId, PublicationModerationRequest request, string? ifMatch = null);
 }
+
+public enum PublicationMutationStatus
+{
+    Success,
+    NotFound,
+    Conflict,
+    PreconditionFailed
+}
+
+public sealed record PublicationMutationResult(
+    PublicationMutationStatus Status,
+    PublicationRecordResponse? Publication,
+    string? Message = null,
+    string? CurrentConcurrencyToken = null);
 
 public sealed class PublicationWorkflowService : IPublicationWorkflowService
 {
@@ -25,6 +39,7 @@ public sealed class PublicationWorkflowService : IPublicationWorkflowService
         public required DateTimeOffset CreatedAtUtc { get; init; }
         public DateTimeOffset UpdatedAtUtc { get; set; }
         public PublicationState State { get; set; }
+        public int Version { get; set; }
         public List<PublicationEvent> Events { get; } = new();
     }
 
@@ -45,7 +60,8 @@ public sealed class PublicationWorkflowService : IPublicationWorkflowService
             SubmittedBy = request.SubmittedBy,
             CreatedAtUtc = now,
             UpdatedAtUtc = now,
-            State = PublicationState.PendingReview
+            State = PublicationState.PendingReview,
+            Version = 1
         };
 
         row.Events.Add(new PublicationEvent(
@@ -85,23 +101,37 @@ public sealed class PublicationWorkflowService : IPublicationWorkflowService
         }
     }
 
-    public PublicationRecordResponse? Review(string publicationId, PublicationReviewRequest request)
+    public PublicationMutationResult Review(string publicationId, PublicationReviewRequest request, string? ifMatch = null)
     {
         if (!_entries.TryGetValue(publicationId, out var row))
         {
-            return null;
+            return new(PublicationMutationStatus.NotFound, null, "publication was not found.");
         }
 
         lock (_mutate)
         {
+            if (!MatchesConcurrencyToken(row, ifMatch))
+            {
+                return new(
+                    PublicationMutationStatus.PreconditionFailed,
+                    ToResponse(row),
+                    "If-Match must match the current publication concurrency token.",
+                    BuildConcurrencyToken(row));
+            }
+
             if (row.State is PublicationState.Published or PublicationState.Delisted)
             {
-                return ToResponse(row);
+                return new(
+                    PublicationMutationStatus.Conflict,
+                    ToResponse(row),
+                    "published or delisted publications cannot be reviewed again.",
+                    BuildConcurrencyToken(row));
             }
 
             var now = DateTimeOffset.UtcNow;
             row.State = request.Approved ? PublicationState.Approved : PublicationState.Rejected;
             row.UpdatedAtUtc = now;
+            row.Version++;
             row.Events.Add(new PublicationEvent(
                 EventId: $"evt_{Guid.NewGuid():N}",
                 PublicationId: row.PublicationId,
@@ -110,27 +140,41 @@ public sealed class PublicationWorkflowService : IPublicationWorkflowService
                 Details: $"{(request.Approved ? "approved" : "rejected")} | {request.Notes ?? "no reviewer notes"}",
                 AtUtc: now));
 
-            return ToResponse(row);
+            return new(PublicationMutationStatus.Success, ToResponse(row), CurrentConcurrencyToken: BuildConcurrencyToken(row));
         }
     }
 
-    public PublicationRecordResponse? Publish(string publicationId, PublicationPublishRequest request)
+    public PublicationMutationResult Publish(string publicationId, PublicationPublishRequest request, string? ifMatch = null)
     {
         if (!_entries.TryGetValue(publicationId, out var row))
         {
-            return null;
+            return new(PublicationMutationStatus.NotFound, null, "publication was not found.");
         }
 
         lock (_mutate)
         {
+            if (!MatchesConcurrencyToken(row, ifMatch))
+            {
+                return new(
+                    PublicationMutationStatus.PreconditionFailed,
+                    ToResponse(row),
+                    "If-Match must match the current publication concurrency token.",
+                    BuildConcurrencyToken(row));
+            }
+
             if (row.State != PublicationState.Approved)
             {
-                return ToResponse(row);
+                return new(
+                    PublicationMutationStatus.Conflict,
+                    ToResponse(row),
+                    "only approved publications can be published.",
+                    BuildConcurrencyToken(row));
             }
 
             var now = DateTimeOffset.UtcNow;
             row.State = PublicationState.Published;
             row.UpdatedAtUtc = now;
+            row.Version++;
             row.Events.Add(new PublicationEvent(
                 EventId: $"evt_{Guid.NewGuid():N}",
                 PublicationId: row.PublicationId,
@@ -139,19 +183,28 @@ public sealed class PublicationWorkflowService : IPublicationWorkflowService
                 Details: request.Notes ?? "Published to registry audience.",
                 AtUtc: now));
 
-            return ToResponse(row);
+            return new(PublicationMutationStatus.Success, ToResponse(row), CurrentConcurrencyToken: BuildConcurrencyToken(row));
         }
     }
 
-    public PublicationRecordResponse? Moderate(string publicationId, PublicationModerationRequest request)
+    public PublicationMutationResult Moderate(string publicationId, PublicationModerationRequest request, string? ifMatch = null)
     {
         if (!_entries.TryGetValue(publicationId, out var row))
         {
-            return null;
+            return new(PublicationMutationStatus.NotFound, null, "publication was not found.");
         }
 
         lock (_mutate)
         {
+            if (!MatchesConcurrencyToken(row, ifMatch))
+            {
+                return new(
+                    PublicationMutationStatus.PreconditionFailed,
+                    ToResponse(row),
+                    "If-Match must match the current publication concurrency token.",
+                    BuildConcurrencyToken(row));
+            }
+
             var normalizedAction = (request.Action ?? string.Empty).Trim().ToLowerInvariant();
             var now = DateTimeOffset.UtcNow;
 
@@ -161,6 +214,7 @@ public sealed class PublicationWorkflowService : IPublicationWorkflowService
                 {
                     row.State = PublicationState.Delisted;
                     row.UpdatedAtUtc = now;
+                    row.Version++;
                     row.Events.Add(new PublicationEvent(
                         EventId: $"evt_{Guid.NewGuid():N}",
                         PublicationId: row.PublicationId,
@@ -170,7 +224,7 @@ public sealed class PublicationWorkflowService : IPublicationWorkflowService
                         AtUtc: now));
                 }
 
-                return ToResponse(row);
+                return new(PublicationMutationStatus.Success, ToResponse(row), CurrentConcurrencyToken: BuildConcurrencyToken(row));
             }
 
             row.Events.Add(new PublicationEvent(
@@ -181,7 +235,8 @@ public sealed class PublicationWorkflowService : IPublicationWorkflowService
                 Details: $"{request.Action}: {request.Reason ?? "moderation note"}",
                 AtUtc: now));
             row.UpdatedAtUtc = now;
-            return ToResponse(row);
+            row.Version++;
+            return new(PublicationMutationStatus.Success, ToResponse(row), CurrentConcurrencyToken: BuildConcurrencyToken(row));
         }
     }
 
@@ -195,5 +250,21 @@ public sealed class PublicationWorkflowService : IPublicationWorkflowService
             State: row.State,
             CreatedAtUtc: row.CreatedAtUtc,
             UpdatedAtUtc: row.UpdatedAtUtc,
+            Version: row.Version,
+            ConcurrencyToken: BuildConcurrencyToken(row),
             Events: row.Events.OrderBy(evt => evt.AtUtc).ThenBy(evt => evt.EventId, StringComparer.Ordinal).ToArray());
+
+    private static string BuildConcurrencyToken(PublicationStateRow row) =>
+        $"\"pub:{row.PublicationId}:v{row.Version}\"";
+
+    private static bool MatchesConcurrencyToken(PublicationStateRow row, string? ifMatch)
+    {
+        if (string.IsNullOrWhiteSpace(ifMatch))
+        {
+            return false;
+        }
+
+        var expected = BuildConcurrencyToken(row);
+        return string.Equals(ifMatch.Trim(), expected, StringComparison.Ordinal);
+    }
 }

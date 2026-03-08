@@ -1,5 +1,6 @@
 using Chummer.Run.Api.Services;
 using Chummer.Run.Contracts.Publication;
+using Microsoft.AspNetCore.Http.Headers;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Chummer.Run.Api.Controllers;
@@ -17,34 +18,26 @@ public sealed class PublicationsController : ControllerBase
 
     [HttpPost]
     [ProducesResponseType<PublicationRecordResponse>(StatusCodes.Status201Created)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    public ActionResult<PublicationRecordResponse> Submit([FromBody] PublicationSubmissionRequest? request)
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    public ActionResult<PublicationRecordResponse> Submit([FromBody] PublicationSubmissionRequest request)
     {
-        if (request is null)
-        {
-            return BadRequest("publication payload is required.");
-        }
-
-        if (string.IsNullOrWhiteSpace(request.ArtifactId) ||
-            string.IsNullOrWhiteSpace(request.ArtifactKind) ||
-            string.IsNullOrWhiteSpace(request.Title) ||
-            string.IsNullOrWhiteSpace(request.SubmittedBy))
-        {
-            return BadRequest("artifactId, artifactKind, title, and submittedBy are required.");
-        }
-
         var created = _workflow.Submit(request);
+        SetConcurrencyHeaders(created);
         return CreatedAtAction(nameof(Get), new { publicationId = created.PublicationId }, created);
     }
 
     [HttpGet]
     [ProducesResponseType<IReadOnlyList<PublicationRecordResponse>>(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     public ActionResult<IReadOnlyList<PublicationRecordResponse>> List([FromQuery] string? state = null)
     {
         if (!TryParseState(state, out var parsedState, out var error))
         {
-            return BadRequest(error);
+            return Problem(
+                detail: error,
+                title: "Invalid publication state filter.",
+                type: "https://chummer.run/problems/invalid-publication-state",
+                statusCode: StatusCodes.Status400BadRequest);
         }
 
         return Ok(_workflow.List(parsedState));
@@ -52,84 +45,100 @@ public sealed class PublicationsController : ControllerBase
 
     [HttpGet("{publicationId}")]
     [ProducesResponseType<PublicationRecordResponse>(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public ActionResult<PublicationRecordResponse> Get([FromRoute] string publicationId)
     {
         if (string.IsNullOrWhiteSpace(publicationId))
         {
-            return BadRequest("publicationId is required.");
+            return Problem(
+                detail: "publicationId is required.",
+                title: "Missing publication id.",
+                type: "https://chummer.run/problems/missing-publication-id",
+                statusCode: StatusCodes.Status400BadRequest);
         }
 
         var publication = _workflow.Get(publicationId);
-        return publication is null ? NotFound() : Ok(publication);
+        if (publication is null)
+        {
+            return Problem(
+                detail: $"Publication '{publicationId}' was not found.",
+                title: "Publication not found.",
+                type: "https://chummer.run/problems/publication-not-found",
+                statusCode: StatusCodes.Status404NotFound);
+        }
+
+        SetConcurrencyHeaders(publication);
+        return Ok(publication);
     }
 
     [HttpPost("{publicationId}/review")]
     [ProducesResponseType<PublicationRecordResponse>(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status412PreconditionFailed)]
     public ActionResult<PublicationRecordResponse> Review(
         [FromRoute] string publicationId,
-        [FromBody] PublicationReviewRequest? request)
+        [FromBody] PublicationReviewRequest request,
+        [FromHeader(Name = HeaderNames.IfMatch)] string? ifMatch)
     {
         if (string.IsNullOrWhiteSpace(publicationId))
         {
-            return BadRequest("publicationId is required.");
+            return Problem(
+                detail: "publicationId is required.",
+                title: "Missing publication id.",
+                type: "https://chummer.run/problems/missing-publication-id",
+                statusCode: StatusCodes.Status400BadRequest);
         }
 
-        if (request is null || string.IsNullOrWhiteSpace(request.Reviewer))
-        {
-            return BadRequest("reviewer is required.");
-        }
-
-        var publication = _workflow.Review(publicationId, request);
-        return publication is null ? NotFound() : Ok(publication);
+        return FromMutationResult(_workflow.Review(publicationId, request, ifMatch), publicationId);
     }
 
     [HttpPost("{publicationId}/publish")]
     [ProducesResponseType<PublicationRecordResponse>(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status412PreconditionFailed)]
     public ActionResult<PublicationRecordResponse> Publish(
         [FromRoute] string publicationId,
-        [FromBody] PublicationPublishRequest? request)
+        [FromBody] PublicationPublishRequest request,
+        [FromHeader(Name = HeaderNames.IfMatch)] string? ifMatch)
     {
         if (string.IsNullOrWhiteSpace(publicationId))
         {
-            return BadRequest("publicationId is required.");
+            return Problem(
+                detail: "publicationId is required.",
+                title: "Missing publication id.",
+                type: "https://chummer.run/problems/missing-publication-id",
+                statusCode: StatusCodes.Status400BadRequest);
         }
 
-        if (request is null || string.IsNullOrWhiteSpace(request.PublishedBy))
-        {
-            return BadRequest("publishedBy is required.");
-        }
-
-        var publication = _workflow.Publish(publicationId, request);
-        return publication is null ? NotFound() : Ok(publication);
+        return FromMutationResult(_workflow.Publish(publicationId, request, ifMatch), publicationId);
     }
 
     [HttpPost("{publicationId}/moderate")]
     [ProducesResponseType<PublicationRecordResponse>(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status412PreconditionFailed)]
     public ActionResult<PublicationRecordResponse> Moderate(
         [FromRoute] string publicationId,
-        [FromBody] PublicationModerationRequest? request)
+        [FromBody] PublicationModerationRequest request,
+        [FromHeader(Name = HeaderNames.IfMatch)] string? ifMatch)
     {
         if (string.IsNullOrWhiteSpace(publicationId))
         {
-            return BadRequest("publicationId is required.");
+            return Problem(
+                detail: "publicationId is required.",
+                title: "Missing publication id.",
+                type: "https://chummer.run/problems/missing-publication-id",
+                statusCode: StatusCodes.Status400BadRequest);
         }
 
-        if (request is null ||
-            string.IsNullOrWhiteSpace(request.Moderator) ||
-            string.IsNullOrWhiteSpace(request.Action))
-        {
-            return BadRequest("moderator and action are required.");
-        }
-
-        var publication = _workflow.Moderate(publicationId, request);
-        return publication is null ? NotFound() : Ok(publication);
+        return FromMutationResult(_workflow.Moderate(publicationId, request, ifMatch), publicationId);
     }
 
     private static bool TryParseState(
@@ -153,5 +162,50 @@ public sealed class PublicationsController : ControllerBase
 
         error = "state must be one of Draft, PendingReview, Approved, Rejected, Published, or Delisted.";
         return false;
+    }
+
+    private ActionResult<PublicationRecordResponse> FromMutationResult(PublicationMutationResult result, string publicationId)
+    {
+        if (!string.IsNullOrWhiteSpace(result.CurrentConcurrencyToken))
+        {
+            Response.Headers.ETag = result.CurrentConcurrencyToken;
+        }
+
+        return result.Status switch
+        {
+            PublicationMutationStatus.Success when result.Publication is not null => Ok(WriteConcurrencyHeaders(result.Publication)),
+            PublicationMutationStatus.NotFound => Problem(
+                detail: $"Publication '{publicationId}' was not found.",
+                title: "Publication not found.",
+                type: "https://chummer.run/problems/publication-not-found",
+                statusCode: StatusCodes.Status404NotFound),
+            PublicationMutationStatus.PreconditionFailed => Problem(
+                detail: result.Message,
+                title: "Concurrency token mismatch.",
+                type: "https://chummer.run/problems/concurrency-mismatch",
+                statusCode: StatusCodes.Status412PreconditionFailed),
+            PublicationMutationStatus.Conflict => Problem(
+                detail: result.Message,
+                title: "Publication state conflict.",
+                type: "https://chummer.run/problems/publication-state-conflict",
+                statusCode: StatusCodes.Status409Conflict),
+            _ => Problem(
+                detail: "The publication request could not be completed.",
+                title: "Publication workflow failure.",
+                type: "https://chummer.run/problems/publication-workflow-failure",
+                statusCode: StatusCodes.Status500InternalServerError)
+        };
+    }
+
+    private PublicationRecordResponse WriteConcurrencyHeaders(PublicationRecordResponse publication)
+    {
+        SetConcurrencyHeaders(publication);
+        return publication;
+    }
+
+    private void SetConcurrencyHeaders(PublicationRecordResponse publication)
+    {
+        Response.Headers.ETag = publication.ConcurrencyToken;
+        Response.Headers.LastModified = publication.UpdatedAtUtc.ToString("R");
     }
 }

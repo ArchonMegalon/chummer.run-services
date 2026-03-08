@@ -1,7 +1,9 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace Chummer.Run.Contracts.AI;
 
 public sealed record TranscriptionRequest(
-    string Source,
+    [property: Required(AllowEmptyStrings = false), StringLength(2048)] string Source,
     string? MimeType,
     string? LanguageHint,
     bool PreserveSpeakerTurns);

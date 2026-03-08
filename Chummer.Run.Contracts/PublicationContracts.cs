@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace Chummer.Run.Contracts.Publication;
 
 public enum PublicationState
@@ -20,25 +22,25 @@ public enum PublicationEventType
 }
 
 public sealed record PublicationSubmissionRequest(
-    string ArtifactId,
-    string ArtifactKind,
-    string Title,
-    string SubmittedBy,
-    string? Notes = null);
+    [property: Required(AllowEmptyStrings = false), StringLength(128)] string ArtifactId,
+    [property: Required(AllowEmptyStrings = false), StringLength(64)] string ArtifactKind,
+    [property: Required(AllowEmptyStrings = false), StringLength(200)] string Title,
+    [property: Required(AllowEmptyStrings = false), StringLength(128)] string SubmittedBy,
+    [property: StringLength(4000)] string? Notes = null);
 
 public sealed record PublicationReviewRequest(
-    string Reviewer,
+    [property: Required(AllowEmptyStrings = false), StringLength(128)] string Reviewer,
     bool Approved,
-    string? Notes = null);
+    [property: StringLength(4000)] string? Notes = null);
 
 public sealed record PublicationModerationRequest(
-    string Moderator,
-    string Action,
-    string? Reason = null);
+    [property: Required(AllowEmptyStrings = false), StringLength(128)] string Moderator,
+    [property: Required(AllowEmptyStrings = false), StringLength(64), RegularExpression("(?i)^(annotate|delist|delisted)$")] string Action,
+    [property: StringLength(4000)] string? Reason = null);
 
 public sealed record PublicationPublishRequest(
-    string PublishedBy,
-    string? Notes = null);
+    [property: Required(AllowEmptyStrings = false), StringLength(128)] string PublishedBy,
+    [property: StringLength(4000)] string? Notes = null);
 
 public sealed record PublicationEvent(
     string EventId,
@@ -57,4 +59,6 @@ public sealed record PublicationRecordResponse(
     PublicationState State,
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset UpdatedAtUtc,
+    int Version,
+    string ConcurrencyToken,
     IReadOnlyList<PublicationEvent> Events);

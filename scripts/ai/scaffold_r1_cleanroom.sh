@@ -12,7 +12,7 @@ SLN_NAME="Chummer.Run"
 SLN_FILE="$SLN_NAME.sln"
 
 rm -f "$SLN_FILE"
-dotnet new sln -n "$SLN_NAME" --format sln
+dotnet new sln -n "$SLN_NAME"
 
 create_project_if_missing() {
   local template="$1"
@@ -39,7 +39,7 @@ dotnet sln "$SLN_FILE" add \
 add_reference_if_missing() {
   local project="$1"
   local reference="$2"
-  if ! dotnet list "$project" reference | rg -F "$reference" >/dev/null; then
+  if ! dotnet list "$project" reference | grep -F "$reference" >/dev/null; then
     dotnet add "$project" reference "$reference"
   fi
 }

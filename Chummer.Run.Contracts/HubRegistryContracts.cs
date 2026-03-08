@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace Chummer.Run.Contracts.Registry;
 
 public enum HubArtifactKind
@@ -25,9 +27,9 @@ public sealed record HubArtifactIdentifier(
     string Version);
 
 public sealed record HubArtifactCreateRequest(
-    string Name,
+    [property: Required(AllowEmptyStrings = false), StringLength(200)] string Name,
     HubArtifactKind Kind,
-    string Version,
+    [property: Required(AllowEmptyStrings = false), StringLength(64)] string Version,
     string? Owner,
     string? Summary,
     string? RuntimeFingerprint,
@@ -68,8 +70,8 @@ public sealed record HubArtifactDeleteAttemptResponse(
     HubArtifactState State);
 
 public sealed record HubInstallEvent(
-    string ArtifactId,
-    string UserId,
+    [property: Required(AllowEmptyStrings = false), StringLength(128)] string ArtifactId,
+    [property: Required(AllowEmptyStrings = false), StringLength(128)] string UserId,
     DateTimeOffset InstalledAtUtc,
     bool ActiveRuntimeRef);
 
@@ -80,8 +82,8 @@ public sealed record HubReviewListResponse(
     IReadOnlyList<HubReviewResponse> Reviews);
 
 public sealed record HubReviewRequest(
-    string ArtifactId,
-    int Score,
+    [property: Required(AllowEmptyStrings = false), StringLength(128)] string ArtifactId,
+    [property: Range(0, 10)] int Score,
     string? Comment = null);
 
 public sealed record HubReviewResponse(
