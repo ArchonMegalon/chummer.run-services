@@ -61,7 +61,10 @@ public sealed class NpcMessageVideoService : INpcMessageVideoService
                 Payload: rendered,
                 Source: request.SessionId,
                 CacheTtl: TimeSpan.FromDays(14),
-                MaxBytes: 12_000_000),
+                MaxBytes: 12_000_000,
+                RequiresApproval: true,
+                PersistOnApproval: true,
+                AllowPersistentPinning: true),
             cancellationToken);
 
         return new NpcVideoMessageResult(

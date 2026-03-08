@@ -1,4 +1,5 @@
 using Chummer.Run.AI.Services.Spider;
+using Chummer.Run.AI.Services.Session;
 using Chummer.Run.Contracts.AI;
 using Microsoft.AspNetCore.Mvc;
 
@@ -12,17 +13,20 @@ public sealed class SpiderController : ControllerBase
     private readonly IDirectorPolicyEngine _policyEngine;
     private readonly IDeliveryOutboxService _outbox;
     private readonly IInterruptionBudgetService _interruptionBudget;
+    private readonly ISessionRuntimeBundleService _runtimeBundles;
 
     public SpiderController(
         IFastSignalDetector detector,
         IDirectorPolicyEngine policyEngine,
         IDeliveryOutboxService outbox,
-        IInterruptionBudgetService interruptionBudget)
+        IInterruptionBudgetService interruptionBudget,
+        ISessionRuntimeBundleService runtimeBundles)
     {
         _detector = detector;
         _policyEngine = policyEngine;
         _outbox = outbox;
         _interruptionBudget = interruptionBudget;
+        _runtimeBundles = runtimeBundles;
     }
 
     [HttpPost("observe")]
@@ -36,7 +40,8 @@ public sealed class SpiderController : ControllerBase
         }
 
         var fastSignal = _detector.Detect(observation);
-        var sceneRevision = ParseScene(observation.Payload);
+        var sceneId = ResolveSceneId(observation);
+        var sceneRevision = ResolveSceneRevision(observation, sceneId);
         var decision = _policyEngine.Decide(observation, fastSignal, sceneRevision);
         if (decision.ShouldDeliver)
         {
@@ -49,26 +54,34 @@ public sealed class SpiderController : ControllerBase
                     InterruptionLevel: decision.InterruptionLevel,
                     Rationale: $"{decision.Rationale} | interruption budget empty for this minute.",
                     ShouldDeliver: false,
-                    ExpireAfter: TimeSpan.FromMinutes(1)));
+                    ExpireAfter: TimeSpan.FromMinutes(1),
+                    CardKind: "throttle",
+                    CardTitle: "Spider throttled",
+                    Tags: ["budget-empty"]));
             }
 
+            var bundle = _runtimeBundles.ResolveBundle(observation.SessionId, sceneId);
             var channel = observation.Source;
-            var message = $"{decision.Rationale} | signal={fastSignal?.Signal} | budgetRemaining={budget.RemainingThisMinute}";
+            var card = BuildCard(observation, sceneId, sceneRevision, decision, bundle);
+            var message = $"{decision.CardTitle}: {decision.Rationale} | signal={fastSignal?.Signal} | budgetRemaining={budget.RemainingThisMinute}";
             _outbox.Enqueue(new DeliveryOutboxCreateRequest(
                 SessionId: observation.SessionId,
-                SceneId: sceneRevision,
+                SceneId: sceneId,
                 SceneRevision: sceneRevision,
                 Channel: channel,
                 Content: message,
                 ApprovalState: "pending",
                 AutonomyMode: decision.InterruptionLevel.ToString(),
                 Ttl: TimeSpan.FromMinutes(8),
-                SceneStartedAtUtc: DateTimeOffset.UtcNow));
+                SceneStartedAtUtc: observation.ObservedAtUtc,
+                ProjectionFingerprint: bundle.ProjectionFingerprint,
+                CollaborationMode: bundle.CollaborationMode,
+                Card: card));
 
             return Ok(decision);
         }
 
-            return Accepted(decision);
+        return Accepted(decision);
     }
 
     [HttpPost("outbox")]
@@ -120,24 +133,71 @@ public sealed class SpiderController : ControllerBase
         return Ok(_interruptionBudget.Peek(sessionId, parsedLevel, DateTimeOffset.UtcNow));
     }
 
-    private static string ParseScene(string payload)
+    private static SpiderTacticalCard BuildCard(
+        SpiderObservation observation,
+        string sceneId,
+        string sceneRevision,
+        PolicyDecision decision,
+        SessionRuntimeBundleResponse bundle)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return new SpiderTacticalCard(
+            CardId: Guid.NewGuid().ToString("N"),
+            SessionId: observation.SessionId,
+            SceneId: sceneId,
+            SceneRevision: sceneRevision,
+            CardKind: decision.CardKind,
+            Title: string.IsNullOrWhiteSpace(decision.CardTitle) ? "Spider card" : decision.CardTitle,
+            Summary: decision.Rationale,
+            InterruptionLevel: decision.InterruptionLevel,
+            Status: "pending",
+            ProjectionFingerprint: bundle.ProjectionFingerprint,
+            Tags: decision.Tags?.ToArray() ?? Array.Empty<string>(),
+            Actions: decision.SuggestedActions?.ToArray() ?? Array.Empty<SpiderTacticalAction>(),
+            Evidence: decision.Evidence?.ToArray() ?? Array.Empty<EvidencePointer>(),
+            CreatedAtUtc: now,
+            StaleAfterUtc: decision.ExpireAfter.HasValue ? now.Add(decision.ExpireAfter.Value) : null);
+    }
+
+    private static string ResolveSceneId(SpiderObservation observation)
+    {
+        if (!string.IsNullOrWhiteSpace(observation.SceneId))
+        {
+            return observation.SceneId;
+        }
+
+        return ParseTaggedValue(observation.Payload, "scene") ?? "default";
+    }
+
+    private static string ResolveSceneRevision(SpiderObservation observation, string sceneId)
+    {
+        if (!string.IsNullOrWhiteSpace(observation.SceneRevision))
+        {
+            return observation.SceneRevision;
+        }
+
+        return ParseTaggedValue(observation.Payload, "scene-revision")
+            ?? ParseTaggedValue(observation.Payload, "revision")
+            ?? sceneId;
+    }
+
+    private static string? ParseTaggedValue(string payload, string tag)
     {
         if (string.IsNullOrWhiteSpace(payload))
         {
-            return "default";
+            return null;
         }
 
-        var scenePrefix = "scene:";
-        var start = payload.IndexOf(scenePrefix, StringComparison.OrdinalIgnoreCase);
+        var prefix = $"{tag}:";
+        var start = payload.IndexOf(prefix, StringComparison.OrdinalIgnoreCase);
         if (start < 0)
         {
-            return "default";
+            return null;
         }
 
-        var remaining = payload[(start + scenePrefix.Length)..];
-        return remaining.Split('|', ';', ',', ' ').FirstOrDefault()?.Trim()
-            is not { Length: > 0 } sceneId
-                ? "default"
-                : sceneId;
+        var remaining = payload[(start + prefix.Length)..];
+        return remaining.Split('|', ';', ',', ' ').FirstOrDefault()?.Trim() is { Length: > 0 } value
+            ? value
+            : null;
     }
 }

@@ -1,7 +1,7 @@
 using Chummer.Run.Api.Services;
 using Chummer.Run.Contracts.Publication;
-using Microsoft.AspNetCore.Http.Headers;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Net.Http.Headers;
 
 namespace Chummer.Run.Api.Controllers;
 
@@ -81,7 +81,7 @@ public sealed class PublicationsController : ControllerBase
     public ActionResult<PublicationRecordResponse> Review(
         [FromRoute] string publicationId,
         [FromBody] PublicationReviewRequest request,
-        [FromHeader(Name = HeaderNames.IfMatch)] string? ifMatch)
+        [FromHeader(Name = "If-Match")] string? ifMatch)
     {
         if (string.IsNullOrWhiteSpace(publicationId))
         {
@@ -104,7 +104,7 @@ public sealed class PublicationsController : ControllerBase
     public ActionResult<PublicationRecordResponse> Publish(
         [FromRoute] string publicationId,
         [FromBody] PublicationPublishRequest request,
-        [FromHeader(Name = HeaderNames.IfMatch)] string? ifMatch)
+        [FromHeader(Name = "If-Match")] string? ifMatch)
     {
         if (string.IsNullOrWhiteSpace(publicationId))
         {
@@ -127,7 +127,7 @@ public sealed class PublicationsController : ControllerBase
     public ActionResult<PublicationRecordResponse> Moderate(
         [FromRoute] string publicationId,
         [FromBody] PublicationModerationRequest request,
-        [FromHeader(Name = HeaderNames.IfMatch)] string? ifMatch)
+        [FromHeader(Name = "If-Match")] string? ifMatch)
     {
         if (string.IsNullOrWhiteSpace(publicationId))
         {
@@ -160,7 +160,7 @@ public sealed class PublicationsController : ControllerBase
             return true;
         }
 
-        error = "state must be one of Draft, PendingReview, Approved, Rejected, Published, or Delisted.";
+        error = "state must be one of Draft, PendingReview, Approved, Rejected, Published, Delisted, Deprecated, or Superseded.";
         return false;
     }
 
@@ -168,7 +168,7 @@ public sealed class PublicationsController : ControllerBase
     {
         if (!string.IsNullOrWhiteSpace(result.CurrentConcurrencyToken))
         {
-            Response.Headers.ETag = result.CurrentConcurrencyToken;
+            Response.Headers[HeaderNames.ETag] = result.CurrentConcurrencyToken;
         }
 
         return result.Status switch
@@ -205,7 +205,7 @@ public sealed class PublicationsController : ControllerBase
 
     private void SetConcurrencyHeaders(PublicationRecordResponse publication)
     {
-        Response.Headers.ETag = publication.ConcurrencyToken;
-        Response.Headers.LastModified = publication.UpdatedAtUtc.ToString("R");
+        Response.Headers[HeaderNames.ETag] = publication.ConcurrencyToken;
+        Response.Headers[HeaderNames.LastModified] = publication.UpdatedAtUtc.ToString("R");
     }
 }

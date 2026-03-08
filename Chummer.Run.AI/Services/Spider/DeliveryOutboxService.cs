@@ -22,7 +22,10 @@ public sealed class DeliveryOutboxService : IDeliveryOutboxService
         DateTimeOffset? StaleAfterUtc,
         string AutonomyMode,
         string ApprovalState,
-        DateTimeOffset? SceneStartedAtUtc);
+        DateTimeOffset? SceneStartedAtUtc,
+        string ProjectionFingerprint,
+        string CollaborationMode,
+        SpiderTacticalCard? Card);
 
     private readonly ConcurrentDictionary<string, List<OutboxRecord>> _outbox = new();
     private readonly object _mutate = new();
@@ -46,7 +49,10 @@ public sealed class DeliveryOutboxService : IDeliveryOutboxService
             StaleAfterUtc: staleAfter,
             AutonomyMode: request.AutonomyMode,
             ApprovalState: request.ApprovalState,
-            SceneStartedAtUtc: request.SceneStartedAtUtc ?? now);
+            SceneStartedAtUtc: request.SceneStartedAtUtc ?? now,
+            ProjectionFingerprint: request.ProjectionFingerprint,
+            CollaborationMode: request.CollaborationMode,
+            Card: request.Card);
 
         var key = ComposeKey(request.SessionId, request.SceneId);
         var sceneList = _outbox.GetOrAdd(key, _ => new List<OutboxRecord>());
@@ -65,7 +71,10 @@ public sealed class DeliveryOutboxService : IDeliveryOutboxService
             ApprovalState: request.ApprovalState,
             AutonomyMode: request.AutonomyMode,
             EnqueuedAtUtc: now,
-            StaleAfter: request.Ttl);
+            StaleAfter: request.Ttl,
+            ProjectionFingerprint: request.ProjectionFingerprint,
+            CollaborationMode: request.CollaborationMode,
+            Card: request.Card);
     }
 
     public IReadOnlyList<DeliveryOutboxMessage> GetForScene(string sessionId, string sceneId, string? currentSceneRevision = null)
@@ -106,7 +115,10 @@ public sealed class DeliveryOutboxService : IDeliveryOutboxService
                     ApprovalState: item.ApprovalState,
                     AutonomyMode: item.AutonomyMode,
                     EnqueuedAtUtc: item.EnqueuedAtUtc,
-                    StaleAfter: item.StaleAfterUtc.HasValue ? item.StaleAfterUtc.Value - item.EnqueuedAtUtc : null))
+                    StaleAfter: item.StaleAfterUtc.HasValue ? item.StaleAfterUtc.Value - item.EnqueuedAtUtc : null,
+                    ProjectionFingerprint: item.ProjectionFingerprint,
+                    CollaborationMode: item.CollaborationMode,
+                    Card: item.Card))
                 .ToArray();
 
             return applicable;

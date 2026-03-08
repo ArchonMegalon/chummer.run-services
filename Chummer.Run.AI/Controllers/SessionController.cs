@@ -23,16 +23,16 @@ public sealed class SessionController : ControllerBase
     }
 
     [HttpPost("events")]
-    [ProducesResponseType<SessionDeltaProjection>(StatusCodes.Status200OK)]
-    public async Task<ActionResult<SessionDeltaProjection>> SubmitEvents([FromBody] IReadOnlyList<SessionOverlayEventDto>? events, CancellationToken cancellationToken)
+    [ProducesResponseType<SessionRelayMergeResult>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<SessionRelayMergeResult>> SubmitEvents([FromBody] IReadOnlyList<SessionOverlayEventDto>? events, CancellationToken cancellationToken)
     {
         if (events is null || events.Count == 0)
         {
             return BadRequest("events is required.");
         }
 
-        var projection = await _ledgerService.MergeEventsAsync(events, cancellationToken);
-        return Ok(projection);
+        var merge = await _ledgerService.MergeEventsAsync(events, cancellationToken);
+        return Ok(merge);
     }
 
     [HttpGet("events/{sessionId}/{sceneId}")]

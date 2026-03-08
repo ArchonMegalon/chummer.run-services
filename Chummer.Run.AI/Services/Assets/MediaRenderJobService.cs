@@ -233,7 +233,11 @@ public sealed class MediaRenderJobService : IMediaRenderJobService
         return new AssetLifecyclePolicy(
             CacheTtl: cacheTtl,
             LongTermCache: false,
-            MaxBytes: maxBytes);
+            MaxBytes: maxBytes,
+            RequiresApproval: request.RequiresApproval,
+            PersistOnApproval: request.PersistOnApproval,
+            StorageClass: AssetStorageClass.ObjectStorage,
+            AllowPersistentPinning: request.AllowPersistentPinning);
     }
 
     private MediaRenderJobStatus ToStatus(MediaRenderJobRow row)

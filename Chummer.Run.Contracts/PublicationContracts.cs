@@ -9,7 +9,9 @@ public enum PublicationState
     Approved,
     Rejected,
     Published,
-    Delisted
+    Delisted,
+    Deprecated,
+    Superseded
 }
 
 public enum PublicationEventType
@@ -18,7 +20,9 @@ public enum PublicationEventType
     Reviewed,
     Moderated,
     Published,
-    Delisted
+    Delisted,
+    Deprecated,
+    Superseded
 }
 
 public sealed record PublicationSubmissionRequest(
@@ -35,7 +39,8 @@ public sealed record PublicationReviewRequest(
 
 public sealed record PublicationModerationRequest(
     [property: Required(AllowEmptyStrings = false), StringLength(128)] string Moderator,
-    [property: Required(AllowEmptyStrings = false), StringLength(64), RegularExpression("(?i)^(annotate|delist|delisted)$")] string Action,
+    [property: Required(AllowEmptyStrings = false), StringLength(64), RegularExpression("(?i)^(annotate|delist|delisted|deprecate|deprecated|supersede|superseded)$")] string Action,
+    [property: StringLength(128)] string? SupersededByArtifactId = null,
     [property: StringLength(4000)] string? Reason = null);
 
 public sealed record PublicationPublishRequest(
@@ -57,6 +62,10 @@ public sealed record PublicationRecordResponse(
     string Title,
     string SubmittedBy,
     PublicationState State,
+    string? LifecycleNote,
+    string? SupersededByArtifactId,
+    DateTimeOffset? PublishedAtUtc,
+    bool ImmutableRetentionRequired,
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset UpdatedAtUtc,
     int Version,

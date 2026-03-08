@@ -65,6 +65,38 @@ public sealed class CreativeAssetsController : ControllerBase
         return Ok(result);
     }
 
+    [HttpGet("packet-factory/{packetId}")]
+    [ProducesResponseType<PacketFactoryResult>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public ActionResult<PacketFactoryResult> GetPacket([FromRoute] string packetId)
+    {
+        var result = _packetFactory.Get(packetId);
+        return result is null ? NotFound() : Ok(result);
+    }
+
+    [HttpPost("packet-factory/{packetId}/attachments")]
+    [ProducesResponseType<IEnumerable<PacketAttachmentRecord>>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<IEnumerable<PacketAttachmentRecord>>> AttachPacket(
+        [FromRoute] string packetId,
+        [FromBody] PacketAttachmentBatchRequest? request,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+        {
+            return BadRequest("Packet attachment batch is required.");
+        }
+
+        try
+        {
+            return Ok(await _packetFactory.AttachAsync(packetId, request, cancellationToken));
+        }
+        catch (KeyNotFoundException)
+        {
+            return NotFound();
+        }
+    }
+
     [HttpGet("assets")]
     [ProducesResponseType<IEnumerable<AssetCatalogItem>>(StatusCodes.Status200OK)]
     public ActionResult<IEnumerable<AssetCatalogItem>> ListAssets()
@@ -79,6 +111,38 @@ public sealed class CreativeAssetsController : ControllerBase
     {
         var entry = _assetLifecycle.Resolve(assetId);
         return entry is null ? NotFound() : Ok(entry);
+    }
+
+    [HttpPost("assets/{assetId}/lifecycle")]
+    [ProducesResponseType<AssetCatalogItem>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<AssetCatalogItem>> ApplyAssetLifecycle(
+        [FromRoute] string assetId,
+        [FromBody] AssetLifecycleMutationRequest? request,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+        {
+            return BadRequest("Asset lifecycle mutation is required.");
+        }
+
+        try
+        {
+            var entry = await _assetLifecycle.ApplyLifecycleAsync(assetId, request, cancellationToken);
+            return entry is null ? NotFound() : Ok(entry);
+        }
+        catch (InvalidOperationException exception)
+        {
+            return Conflict(exception.Message);
+        }
+    }
+
+    [HttpPost("assets/sweep")]
+    [ProducesResponseType<AssetLifecycleSweepResult>(StatusCodes.Status200OK)]
+    public ActionResult<AssetLifecycleSweepResult> SweepAssets()
+    {
+        return Ok(_assetLifecycle.SweepExpired());
     }
 
     [HttpGet("media-jobs")]

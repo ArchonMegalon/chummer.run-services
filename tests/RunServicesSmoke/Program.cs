@@ -1,24 +1,39 @@
 using Chummer.Run.AI.Services.Assets;
 using Chummer.Run.AI.Services.Creative;
+using Chummer.Run.AI.Services.Gateway;
 using Chummer.Run.AI.Services.Lore;
 using Chummer.Run.AI.Services.Session;
+using Chummer.Run.AI.Services.Spider;
+using Chummer.Run.AI.Controllers;
+using Chummer.Run.Api.Controllers;
 using Chummer.Run.Api.Services;
 using Chummer.Run.Contracts.AI;
 using Chummer.Run.Contracts.Identity;
 using Chummer.Run.Contracts.Publication;
 using Chummer.Run.Contracts.Registry;
 using Chummer.Run.Identity.Services;
+using Chummer.Run.Registry.Controllers;
 using Chummer.Run.Registry.Services;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Net.Http.Headers;
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using RegistryHubInstallEvent = Chummer.Run.Contracts.Registry.HubInstallEvent;
 using RegistryHubReviewRequest = Chummer.Run.Contracts.Registry.HubReviewRequest;
 
 await VerifyPublicationWorkflowAsync();
+VerifyPublicationControllerHardening();
 VerifyIdentityWorkflow();
 VerifyRegistryWorkflow();
+VerifyRegistryControllerHardening();
+await VerifyAiGatewayWorkflowAsync();
 await VerifySessionWorkflowAsync();
+VerifySpiderWorkflow();
 VerifyLoreAndPersonaWorkflow();
 await VerifyCreativeWorkflowAsync();
 
@@ -27,34 +42,145 @@ Console.WriteLine("run-services in-process smoke passed");
 async Task VerifyPublicationWorkflowAsync()
 {
     var workflow = new PublicationWorkflowService();
-    var created = workflow.Submit(new PublicationSubmissionRequest(
-        ArtifactId: "artifact_demo",
-        ArtifactKind: "RulePack",
-        Title: "Seattle Shadows",
-        SubmittedBy: "author.demo",
-        Notes: "initial submission"));
+    var artifactKinds = new[]
+    {
+        "RulePack",
+        "RuleProfile",
+        "BuildKit",
+        "NpcVault",
+        "RuntimeBundle"
+    };
 
-    Assert(created.State == PublicationState.PendingReview, "publication should begin in pending review");
+    foreach (var artifactKind in artifactKinds)
+    {
+        var created = workflow.Submit(new PublicationSubmissionRequest(
+            ArtifactId: $"artifact_{artifactKind.ToLowerInvariant()}",
+            ArtifactKind: artifactKind,
+            Title: $"Publication Smoke {artifactKind}",
+            SubmittedBy: "author.demo",
+            Notes: "initial submission"));
 
-    var reviewed = workflow.Review(created.PublicationId, new PublicationReviewRequest(
-        Reviewer: "moderator.demo",
-        Approved: true,
-        Notes: "clean-room ready"));
-    Assert(reviewed?.State == PublicationState.Approved, "review should approve publication");
+        Assert(created.State == PublicationState.PendingReview, "publication should begin in pending review");
+        Assert(created.Version == 1, "new publications should start at version 1");
+        Assert(!string.IsNullOrWhiteSpace(created.ConcurrencyToken), "new publications should expose a concurrency token");
 
-    var published = workflow.Publish(created.PublicationId, new PublicationPublishRequest(
-        PublishedBy: "publisher.demo",
-        Notes: "live"));
-    Assert(published?.State == PublicationState.Published, "publish should transition to published");
+        var staleReview = workflow.Review(created.PublicationId, new PublicationReviewRequest(
+            Reviewer: "moderator.demo",
+            Approved: true,
+            Notes: "stale token"), "\"pub:stale:v99\"");
+        Assert(staleReview.Status == PublicationMutationStatus.PreconditionFailed, "stale review tokens should be rejected");
 
-    var delisted = workflow.Moderate(created.PublicationId, new PublicationModerationRequest(
-        Moderator: "moderator.demo",
-        Action: "delist",
-        Reason: "policy simulation"));
-    Assert(delisted?.State == PublicationState.Delisted, "moderation should delist published item");
-    Assert(delisted!.Events.Count == 4, "publication should keep an append-only event history");
+        var reviewed = workflow.Review(created.PublicationId, new PublicationReviewRequest(
+            Reviewer: "moderator.demo",
+            Approved: true,
+            Notes: "clean-room ready"), created.ConcurrencyToken);
+        Assert(reviewed.Status == PublicationMutationStatus.Success, "review should succeed with a current concurrency token");
+        Assert(reviewed.Publication?.State == PublicationState.Approved, "review should approve publication");
+        Assert(reviewed.Publication?.Version == 2, "review should advance the publication version");
+
+        var publishConflict = workflow.Publish(created.PublicationId, new PublicationPublishRequest(
+            PublishedBy: "publisher.demo",
+            Notes: "stale token"), created.ConcurrencyToken);
+        Assert(publishConflict.Status == PublicationMutationStatus.PreconditionFailed, "stale publish tokens should be rejected");
+
+        var published = workflow.Publish(created.PublicationId, new PublicationPublishRequest(
+            PublishedBy: "publisher.demo",
+            Notes: "live"), reviewed.Publication!.ConcurrencyToken);
+        Assert(published.Status == PublicationMutationStatus.Success, "publish should succeed for approved publications");
+        Assert(published.Publication?.State == PublicationState.Published, "publish should transition to published");
+        Assert(published.Publication?.ImmutableRetentionRequired == true, "published artifacts should require immutable retention");
+        Assert(published.Publication?.PublishedAtUtc is not null, "published artifacts should stamp publication time");
+
+        var delisted = workflow.Moderate(created.PublicationId, new PublicationModerationRequest(
+            Moderator: "moderator.demo",
+            Action: "delist",
+            Reason: "policy hold"), published.Publication!.ConcurrencyToken);
+        Assert(delisted.Status == PublicationMutationStatus.Success, "delist should succeed for published artifacts");
+        Assert(delisted.Publication?.State == PublicationState.Delisted, "moderation should delist published item");
+        Assert(delisted.Publication?.ImmutableRetentionRequired == true, "delisted publications must remain retained");
+
+        var deprecated = workflow.Moderate(created.PublicationId, new PublicationModerationRequest(
+            Moderator: "moderator.demo",
+            Action: "deprecate",
+            Reason: "replace with newer build"), delisted.Publication!.ConcurrencyToken);
+        Assert(deprecated.Status == PublicationMutationStatus.Success, "deprecate should succeed for delisted artifacts");
+        Assert(deprecated.Publication?.State == PublicationState.Deprecated, "moderation should deprecate delisted item");
+
+        var supersedeConflict = workflow.Moderate(created.PublicationId, new PublicationModerationRequest(
+            Moderator: "moderator.demo",
+            Action: "supersede",
+            Reason: "missing replacement"), deprecated.Publication!.ConcurrencyToken);
+        Assert(supersedeConflict.Status == PublicationMutationStatus.Conflict, "supersede should require a replacement artifact id");
+
+        var superseded = workflow.Moderate(created.PublicationId, new PublicationModerationRequest(
+            Moderator: "moderator.demo",
+            Action: "supersede",
+            SupersededByArtifactId: $"{created.ArtifactId}_v2",
+            Reason: "new canonical version"), deprecated.Publication!.ConcurrencyToken);
+        Assert(superseded.Status == PublicationMutationStatus.Success, "supersede should succeed for deprecated artifacts once replacement metadata exists");
+        Assert(superseded.Publication?.State == PublicationState.Superseded, "moderation should supersede deprecated item");
+        Assert(superseded.Publication?.SupersededByArtifactId == $"{created.ArtifactId}_v2", "superseded publications should carry replacement artifact id");
+        Assert(superseded.Publication!.Events.Count == 6, "publication should keep append-only lifecycle events");
+
+        var postPublishReview = workflow.Review(created.PublicationId, new PublicationReviewRequest(
+            Reviewer: "moderator.demo",
+            Approved: false,
+            Notes: "too late"), superseded.Publication.ConcurrencyToken);
+        Assert(postPublishReview.Status == PublicationMutationStatus.Conflict, "immutable lifecycle publications cannot return to review");
+    }
 
     await Task.CompletedTask;
+}
+
+void VerifyPublicationControllerHardening()
+{
+    var workflow = new PublicationWorkflowService();
+    var controller = new PublicationsController(workflow)
+    {
+        ControllerContext = new ControllerContext
+        {
+            HttpContext = new DefaultHttpContext()
+        }
+    };
+
+    var submit = controller.Submit(new PublicationSubmissionRequest(
+        ArtifactId: "artifact_controller",
+        ArtifactKind: "NpcVault",
+        Title: "Controller Smoke",
+        SubmittedBy: "author.controller",
+        Notes: "controller path"));
+
+    var createdResult = submit.Result as CreatedAtActionResult;
+    Assert(createdResult is not null, "submit should return CreatedAtActionResult");
+    var created = createdResult!.Value as PublicationRecordResponse;
+    Assert(created is not null, "submit should return a publication payload");
+    Assert(controller.Response.Headers[HeaderNames.ETag] == created!.ConcurrencyToken, "submit should emit the current ETag");
+
+    controller.ControllerContext = new ControllerContext
+    {
+        HttpContext = new DefaultHttpContext()
+    };
+
+    var staleReview = controller.Review(
+        created.PublicationId,
+        new PublicationReviewRequest("reviewer.controller", Approved: true, Notes: "stale token"),
+        "\"pub:stale:v1\"");
+
+    var staleProblem = staleReview.Result as ObjectResult;
+    Assert(staleProblem?.StatusCode == StatusCodes.Status412PreconditionFailed, "stale review requests should map to HTTP 412");
+
+    controller.ControllerContext = new ControllerContext
+    {
+        HttpContext = new DefaultHttpContext()
+    };
+
+    var publishConflict = controller.Publish(
+        created.PublicationId,
+        new PublicationPublishRequest("publisher.controller", "too early"),
+        created.ConcurrencyToken);
+
+    var conflictProblem = publishConflict.Result as ObjectResult;
+    Assert(conflictProblem?.StatusCode == StatusCodes.Status409Conflict, "publishing before approval should map to HTTP 409");
 }
 
 void VerifyIdentityWorkflow()
@@ -79,28 +205,214 @@ void VerifyIdentityWorkflow()
 void VerifyRegistryWorkflow()
 {
     var registry = new HubArtifactStore();
-    var created = registry.UpsertArtifact(new HubArtifactCreateRequest(
-        Name: "Night City Bundle",
-        Kind: HubArtifactKind.RulePack,
-        Version: "1.0.0",
-        Owner: "hub.demo",
-        Summary: "clean-room smoke artifact",
-        RuntimeFingerprint: null));
+    var kinds = new[]
+    {
+        HubArtifactKind.RulePack,
+        HubArtifactKind.RuleProfile,
+        HubArtifactKind.BuildKit,
+        HubArtifactKind.NpcVault,
+        HubArtifactKind.RuntimeBundle
+    };
 
-    var reviews = registry.AddReview(created.Id, new RegistryHubReviewRequest(
-        ArtifactId: created.Id,
-        Score: 8,
-        Comment: "solid"));
-    Assert(reviews.ReviewCount == 1 && reviews.AverageScore >= 8d, "review aggregates should update");
+    foreach (var kind in kinds)
+    {
+        var created = registry.UpsertArtifact(new HubArtifactCreateRequest(
+            Name: $"{kind} Smoke Bundle",
+            Kind: kind,
+            Version: "1.0.0",
+            Owner: "hub.demo",
+            Summary: "clean-room smoke artifact",
+            RuntimeFingerprint: kind == HubArtifactKind.RuntimeBundle ? "scene-ledger:v1" : null));
 
-    registry.RegisterInstall(created.Id, new RegistryHubInstallEvent(
+        var reviews = registry.AddReview(created.Id, new RegistryHubReviewRequest(
+            ArtifactId: created.Id,
+            Score: 8,
+            Comment: "solid"));
+        Assert(reviews.ReviewCount == 1 && reviews.AverageScore >= 8d, "review aggregates should update");
+
+        var stateAfterDeprecation = registry.ChangeState(created.Id, new HubArtifactStateChangeRequest(
+            RequestedBy: "publisher.demo",
+            TargetState: HubArtifactState.Deprecated,
+            SupersededByArtifactId: null,
+            Reason: "scheduled replacement"));
+        Assert(stateAfterDeprecation.State == HubArtifactState.Deprecated, "artifacts should support deprecate lifecycle state");
+
+        var stateAfterSupersede = registry.ChangeState(created.Id, new HubArtifactStateChangeRequest(
+            RequestedBy: "publisher.demo",
+            TargetState: HubArtifactState.Superseded,
+            SupersededByArtifactId: $"{created.Id}-v2",
+            Reason: "replacement published"));
+        Assert(stateAfterSupersede.State == HubArtifactState.Superseded, "artifacts should support supersede lifecycle state");
+        Assert(stateAfterSupersede.SupersededByArtifactId == $"{created.Id}-v2", "superseded artifacts should expose replacement id");
+
+        registry.RegisterInstall(created.Id, new RegistryHubInstallEvent(
+            ArtifactId: created.Id,
+            UserId: "runner.demo",
+            InstalledAtUtc: DateTimeOffset.UtcNow,
+            ActiveRuntimeRef: true));
+
+        var deleteAttempt = registry.AttemptDelete(created.Id);
+        Assert(deleteAttempt.Accepted is false, "hub artifacts should never hard-delete");
+
+        var projection = registry.GetProjection(created.Id);
+        Assert(projection is not null, "registry should expose stable artifact projections");
+        Assert(projection!.State == HubArtifactState.Superseded.ToString(), "projection should reflect the lifecycle state");
+        Assert(projection.SupersededByArtifactId == $"{created.Id}-v2", "projection should carry supersession metadata");
+        Assert(projection.ImmutableRetentionRequired, "projection should expose retention invariants");
+
+        var installProjection = registry.GetInstallProjection(created.Id);
+        Assert(installProjection is not null, "registry should expose install projections");
+        Assert(installProjection!.HasInstallReferences, "install projections should preserve install references");
+        Assert(installProjection.HasRuntimeReferences, "install projections should preserve runtime references");
+        Assert(!installProjection.AcceptingNewInstalls, "superseded artifacts should stop accepting new installs");
+        Assert(installProjection.ImmutableRetentionRequired, "install projections should expose immutable retention invariants");
+    }
+}
+
+void VerifyRegistryControllerHardening()
+{
+    var registry = new HubArtifactStore();
+    var controller = new HubRegistryController(registry)
+    {
+        ControllerContext = new ControllerContext
+        {
+            HttpContext = new DefaultHttpContext()
+        }
+    };
+
+    var create = controller.CreateArtifact(new HubArtifactCreateRequest(
+        Name: "Runtime Bundle Projection",
+        Kind: HubArtifactKind.RuntimeBundle,
+        Version: "2.0.0",
+        Owner: "hub.controller",
+        Summary: "projection endpoint smoke",
+        RuntimeFingerprint: "scene-ledger:v2"));
+    var createdResult = create.Result as CreatedAtActionResult;
+    Assert(createdResult is not null, "registry create should return CreatedAtActionResult");
+    var created = createdResult!.Value as HubArtifactMetadata;
+    Assert(created is not null, "registry create should return metadata");
+
+    var search = controller.SearchArtifacts(query: "Projection", kind: "RuntimeBundle", state: "Active", page: 1, pageSize: 10);
+    var searchResult = search.Result as OkObjectResult;
+    var searchPayload = searchResult?.Value as RegistrySearchResponse;
+    Assert(searchPayload?.Items.Count == 1, "registry search should support kind/state filtered projections");
+    Assert(searchPayload?.Items[0].ImmutableRetentionRequired == true, "registry search items should advertise immutable retention");
+
+    controller.RegisterInstall(created!.Id, new RegistryHubInstallEvent(
         ArtifactId: created.Id,
-        UserId: "runner.demo",
+        UserId: "runner.controller",
         InstalledAtUtc: DateTimeOffset.UtcNow,
         ActiveRuntimeRef: true));
+    controller.ChangeState(created.Id, new HubArtifactStateChangeRequest(
+        RequestedBy: "publisher.controller",
+        TargetState: HubArtifactState.Superseded,
+        SupersededByArtifactId: $"{created.Id}-replacement",
+        Reason: "replacement bundle"));
 
-    var deleteAttempt = registry.AttemptDelete(created.Id);
-    Assert(deleteAttempt.Accepted is false, "installed artifacts should not be hard-deleted");
+    var projection = controller.GetProjection(created.Id).Result as OkObjectResult;
+    var projectionPayload = projection?.Value as RegistryProjectionResponse;
+    Assert(projectionPayload?.SupersededByArtifactId == $"{created.Id}-replacement", "projection endpoint should expose supersession metadata");
+    Assert(projectionPayload?.RuntimeFingerprint == "scene-ledger:v2", "projection endpoint should preserve runtime fingerprint");
+
+    var installProjection = controller.GetInstallProjection(created.Id).Result as OkObjectResult;
+    var installProjectionPayload = installProjection?.Value as HubArtifactInstallProjection;
+    Assert(installProjectionPayload?.HasInstallReferences == true, "install projection endpoint should preserve install references");
+    Assert(installProjectionPayload?.HasRuntimeReferences == true, "install projection endpoint should preserve runtime references");
+    Assert(installProjectionPayload?.AcceptingNewInstalls == false, "install projection endpoint should stop new installs after supersession");
+
+    var badStateSearch = controller.SearchArtifacts(query: null, kind: null, state: "UnknownState", page: 1, pageSize: 10);
+    var badStateResult = badStateSearch.Result as BadRequestObjectResult;
+    Assert(badStateResult is not null, "invalid registry state filters should fail fast");
+}
+
+async Task VerifyAiGatewayWorkflowAsync()
+{
+    var configuration = new ConfigurationBuilder()
+        .AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["AiGateway:Providers:AiMagicx:Enabled"] = "true",
+            ["AiGateway:Providers:OneMinAi:Enabled"] = "true",
+            ["AiGateway:Providers:ChatPlayground:Enabled"] = "false",
+            ["AiGateway:MonthlyAllowance"] = "240",
+            ["AiGateway:BurstAllowancePerMinute"] = "40"
+        })
+        .Build();
+    var router = new ProviderRouter(configuration);
+    var prompts = new PromptRegistry();
+    var budget = new AiBudgetService(configuration);
+    var gateway = new AiGatewayService(
+        router,
+        new IProviderAdapter[]
+        {
+            new MockProviderAdapter(AiProvider.AiMagicx, enabled: true, primaryForStructuredOutput: true),
+            new MockProviderAdapter(AiProvider.OneMinAi, enabled: true, primaryForStructuredOutput: true)
+        },
+        budget,
+        prompts);
+    var evaluations = new EvaluationStore(prompts, router);
+
+    var render = prompts.Render(new PromptRenderRequest(
+        TemplateName: "coach.system",
+        Inputs: "{\"query\":\"best ingress\",\"packProfileIds\":\"pack_redmond\",\"retrievalScope\":\"legwork\",\"evidence\":\"camera feed\"}",
+        Version: "1.1.0",
+        GroundingContext: new PromptGroundingContext(
+            RuntimeFingerprint: "runtime:scene_01",
+            PackProfileIds: new[] { "pack_redmond" },
+            EvidencePointers: new[] { "camera feed" },
+            RetrievalScope: "legwork",
+            SceneId: "scene_01"),
+        EvaluationLabel: "smoke"));
+    Assert(render.Lineage.TemplateVersion == "1.1.0", "prompt registry should resolve the requested template version");
+    Assert(render.Lineage.DraftOnly, "grounded feature prompts should remain draft-first");
+    Assert(render.Lineage.Grounding == PromptGroundingKind.RuntimeFacts, "coach prompt should advertise runtime grounding");
+    Assert(render.UnresolvedPlaceholders.Count == 0, "render should satisfy all required placeholders for grounded prompts");
+
+    var invocation = await gateway.ExecuteRouteAsync(new ProviderRouteRequest(
+        Purpose: "coach.answer",
+        Prompt: render.RenderedText,
+        StructuredOutput: true,
+        MaxTokens: 1200,
+        SessionId: "session_ai",
+        PromptLineage: render.Lineage), CancellationToken.None);
+    Assert(invocation.Success, "gateway should execute routed grounded prompts");
+    Assert(invocation.Prompt?.Lineage.PromptHash == render.Lineage.PromptHash, "gateway invocations should preserve prompt lineage");
+    Assert(invocation.Decision.SelectedModel == "gpt-5.4", "complex grounded prompts should route to the complex model tier");
+
+    var evaluation = evaluations.Add(new EvaluationRequest(
+        RequestId: "eval_feedback_01",
+        Provider: "AiMagicx",
+        Prompt: render.RenderedText,
+        Response: invocation.Output ?? string.Empty,
+        Rating: 5,
+        Notes: "grounded and traceable",
+        PromptLineage: render.Lineage,
+        EvaluationSuiteId: "suite_smoke"));
+    Assert(evaluation.Accepted, "human evaluation feedback should accept valid ratings");
+    Assert(evaluation.Flags.Contains("draft_first_prompt"), "feedback records should preserve draft-first traceability");
+
+    var run = evaluations.Run(new PromptEvaluationRunRequest(
+        SuiteId: "suite_smoke",
+        TemplateName: "coach.system",
+        Version: "1.1.0",
+        Cases: new[]
+        {
+            new PromptEvaluationCase(
+                CaseId: "coach_case_01",
+                Label: "grounded coach baseline",
+                TemplateName: "coach.system",
+                Inputs: "{\"query\":\"best ingress\",\"packProfileIds\":\"pack_redmond\",\"retrievalScope\":\"legwork\",\"evidence\":\"camera feed\"}",
+                ExpectedSignals: "runtime:scene_01, camera feed, best ingress",
+                Version: "1.1.0",
+                GroundingContext: new PromptGroundingContext(
+                    RuntimeFingerprint: "runtime:scene_01",
+                    PackProfileIds: new[] { "pack_redmond" },
+                    EvidencePointers: new[] { "camera feed" },
+                    RetrievalScope: "legwork",
+                    SceneId: "scene_01"))
+        }));
+    Assert(run.Passed, "prompt-lab runs should pass when all expected grounded signals are present");
+    Assert(run.PassedCases == 1 && run.TotalCases == 1, "evaluation runs should report pass/fail counts");
+    Assert(evaluations.TryGetRun(run.RunId)?.SuiteId == "suite_smoke", "evaluation runs should be queryable after execution");
 }
 
 async Task VerifySessionWorkflowAsync()
@@ -110,19 +422,35 @@ async Task VerifySessionWorkflowAsync()
     var memory = new SessionMemoryService(ledger);
     var now = DateTimeOffset.UtcNow;
 
-    var projection = await ledger.MergeEventsAsync(new[]
+    var merge = await ledger.MergeEventsAsync(new[]
     {
         new SessionOverlayEventDto("session_demo", "scene_01", "relationship.shift", "trust increased", now.AddSeconds(4), "evt_02"),
         new SessionOverlayEventDto("session_demo", "scene_01", "objective.unresolved", "unresolved lead", now, "evt_01"),
-        new SessionOverlayEventDto("session_demo", "scene_01", "objective.unresolved", "unresolved lead", now, "evt_01")
+        new SessionOverlayEventDto("session_demo", "scene_01", "objective.unresolved", "unresolved lead", now, "evt_01"),
+        new SessionOverlayEventDto("session_demo", "scene_02", "objective.unresolved", "wrong scene", now.AddSeconds(9), "evt_03")
     });
+    var projection = merge.Projection;
 
+    Assert(merge.AcceptedEvents == 2, "session relay should accept only new events for the matching scene");
+    Assert(merge.DuplicateEvents == 1, "session relay should report duplicate event ids");
+    Assert(merge.IgnoredEvents == 1, "session relay should ignore cross-scene payloads");
     Assert(projection.Version == 2, "session ledger should deduplicate repeated event ids");
     Assert(projection.Events[0].EventId == "evt_01", "session ledger should order events chronologically");
+    Assert(!string.IsNullOrWhiteSpace(projection.ProjectionFingerprint) && projection.ProjectionFingerprint != "empty", "session projections should expose a stable fingerprint");
 
     var bundle = runtimeBundles.ResolveBundle("session_demo", "scene_01");
     Assert(bundle.Ready, "runtime bundle should become ready once events exist");
     Assert(bundle.BundleVersion.StartsWith("bundle-2-", StringComparison.Ordinal), "runtime bundle should derive a version from event history");
+    Assert(bundle.ProjectionVersion == projection.Version, "runtime bundle should align to the current projection version");
+    Assert(bundle.ProjectionFingerprint == projection.ProjectionFingerprint, "runtime bundle should carry the projection fingerprint");
+    Assert(bundle.InvalidationSignals.Contains("event-stream:session_demo:scene_01"), "runtime bundle should emit event-stream invalidation signals");
+    Assert(bundle.IncludedEventTypes.SequenceEqual(new[] { "objective.unresolved", "relationship.shift" }), "runtime bundle should expose the included event types");
+    Assert(bundle.OfflineCapable, "runtime bundle should advertise offline-capable delivery");
+    Assert(bundle.CollaborationMode == "local-first", "runtime bundle should advertise local-first collaboration");
+    Assert(bundle.SupportedExchangeFormats.Contains("foundry-vtt.scene-ledger.v1"), "runtime bundle should advertise stable exchange seams");
+
+    var cachedBundle = runtimeBundles.ResolveBundle("session_demo", "scene_01");
+    Assert(cachedBundle.GeneratedAtUtc == bundle.GeneratedAtUtc, "runtime bundle timestamps should remain stable while the projection is unchanged");
 
     var draft = memory.Draft(new SessionMemoryDraftRequest(
         SessionId: "session_demo",
@@ -133,6 +461,48 @@ async Task VerifySessionWorkflowAsync()
 
     Assert(draft.UnresolvedHooks.Count == 1, "memory drafts should lift unresolved hooks from the event log");
     Assert(draft.RelationshipChanges.Count == 1, "memory drafts should surface relationship shifts");
+}
+
+void VerifySpiderWorkflow()
+{
+    var ledger = new SessionLedgerService();
+    var runtimeBundles = new SessionRuntimeBundleService(ledger);
+    ledger.MergeEventsAsync(new[]
+    {
+        new SessionOverlayEventDto("session_spider", "dockside", "matrix.heat", "overwatch building", DateTimeOffset.UtcNow, "evt_heat")
+    }).GetAwaiter().GetResult();
+
+    var outbox = new DeliveryOutboxService();
+    var controller = new SpiderController(
+        new FastSignalDetector(),
+        new DirectorPolicyEngine(),
+        outbox,
+        new InterruptionBudgetService(),
+        runtimeBundles);
+
+    var observation = new SpiderObservation(
+        SessionId: "session_spider",
+        Source: "ops-board",
+        Payload: "scene:dockside|scene-revision:rev-7|god alert with drone response",
+        ObservedAtUtc: DateTimeOffset.UtcNow,
+        SceneId: "dockside",
+        SceneRevision: "rev-7");
+
+    var result = controller.Observe(observation);
+    var delivered = result.Result as OkObjectResult;
+    Assert(delivered is not null, "spider should deliver a tactical decision for elevated signals");
+
+    var messages = outbox.GetForScene("session_spider", "dockside", "rev-7");
+    Assert(messages.Count == 1, "spider should queue exactly one tactical outbox item");
+
+    var message = messages[0];
+    Assert(message.CollaborationMode == "local-first", "spider outbox should preserve collaboration mode");
+    Assert(message.ProjectionFingerprint != "empty", "spider outbox should bind cards to the session projection");
+    Assert(message.Card is not null, "spider outbox should deliver tactical cards rather than plain chat");
+    Assert(message.Card!.CardKind == "heat", "matrix/GOD observations should surface a heat card");
+    Assert(message.Card.SceneRevision == "rev-7", "spider cards should remain bound to the current scene revision");
+    Assert(message.Card.Actions.Any(action => action.ActionId == "prep-matrix-exit"), "spider cards should expose one-tap tactical actions");
+    Assert(message.Card.Evidence.Any(pointer => pointer.Kind == "observation"), "spider cards should carry provenance pointers");
 }
 
 void VerifyLoreAndPersonaWorkflow()
@@ -195,6 +565,7 @@ async Task VerifyCreativeWorkflowAsync()
     var routeCinema = new RouteCinemaService(jobs);
     var npcVideo = new NpcMessageVideoService(jobs);
     var news = new NewsNetworkService(jobs);
+    var packets = new PacketFactoryService(jobs);
 
     var route = await routeCinema.GenerateAsync(new RouteCinemaRequest(
         CampaignId: "cmp_demo",
@@ -230,14 +601,122 @@ async Task VerifyCreativeWorkflowAsync()
         }));
     Assert(!string.IsNullOrWhiteSpace(briefing.VideoJobId), "news briefs should enqueue a render job");
 
+    var packet = await packets.CreateAsync(new PacketFactoryRequest(
+        Title: "Johnson Briefing Packet",
+        Subject: "Recover the stolen commlink before dawn.",
+        SceneId: "scene_01",
+        References: new[] { "npc_johnson", "cargo_manifest_a12" },
+        Attachments: new[]
+        {
+            new PacketAttachmentRequest(PacketAttachmentTargetKind.Campaign, "cmp_demo", "Campaign briefcase"),
+            new PacketAttachmentRequest(PacketAttachmentTargetKind.Message, "msg_0042", "Johnson ping")
+        }));
+    var packetArtifacts = NotNull(packet.Artifacts, "packet factory should return artifact projections");
+    var packetAttachments = NotNull(packet.Attachments, "packet factory should return attachment projections");
+    Assert(packetArtifacts.Count == 3, "packet factory should enqueue preview, pdf, and thumbnail jobs");
+    Assert(packetAttachments.Count == 2, "packet factory should project requested attachments");
+    Assert(packetArtifacts.Any(static artifact => artifact.Role == PacketArtifactRole.Pdf && !string.IsNullOrWhiteSpace(artifact.JobId)), "packet factory should route pdf generation through the shared job pipeline");
+
+    var exportAttachments = await packets.AttachAsync(
+        packet.PacketId,
+        new PacketAttachmentBatchRequest(new[]
+        {
+            new PacketAttachmentRequest(PacketAttachmentTargetKind.Export, "export_bundle_01", "GM export"),
+            new PacketAttachmentRequest(PacketAttachmentTargetKind.Campaign, "cmp_demo", "duplicate ignored")
+        }));
+    Assert(exportAttachments.Count == 3, "packet attachments should deduplicate repeated targets while allowing later export attachment");
+
     var completedRouteJob = await WaitForSucceededJobAsync(jobs, route.RouteVideoJobId);
     var completedNpcJob = await WaitForSucceededJobAsync(jobs, npc.VideoJobId);
     var completedNewsJob = await WaitForSucceededJobAsync(jobs, briefing.VideoJobId);
+    var previewPacketJob = await WaitForSucceededJobAsync(jobs, packetArtifacts.First(static artifact => artifact.Role == PacketArtifactRole.Preview).JobId);
+    var pdfPacketJob = await WaitForSucceededJobAsync(jobs, packetArtifacts.First(static artifact => artifact.Role == PacketArtifactRole.Pdf).JobId);
+    var thumbnailPacketJob = await WaitForSucceededJobAsync(jobs, packetArtifacts.First(static artifact => artifact.Role == PacketArtifactRole.Thumbnail).JobId);
 
-    Assert(assets.Resolve(completedRouteJob.AssetId!) is not null, "route cinema asset should resolve before TTL expiry");
-    Assert(assets.Resolve(completedNpcJob.AssetId!) is not null, "npc video asset should resolve before TTL expiry");
-    Assert(assets.Resolve(completedNewsJob.AssetId!) is not null, "news asset should resolve before TTL expiry");
-    Assert(jobs.List().Count >= 3, "media job service should retain job status history");
+    var routeAsset = assets.Resolve(completedRouteJob.AssetId!);
+    var npcAsset = assets.Resolve(completedNpcJob.AssetId!);
+    var newsAsset = assets.Resolve(completedNewsJob.AssetId!);
+    var packetPreviewAsset = assets.Resolve(previewPacketJob.AssetId!);
+    var packetPdfAsset = assets.Resolve(pdfPacketJob.AssetId!);
+    var packetThumbnailAsset = assets.Resolve(thumbnailPacketJob.AssetId!);
+    Assert(routeAsset is not null, "route cinema asset should resolve before TTL expiry");
+    Assert(npcAsset is not null, "npc video asset should resolve before TTL expiry");
+    Assert(newsAsset is not null, "news asset should resolve before TTL expiry");
+    Assert(packetPreviewAsset is not null, "packet preview asset should resolve before TTL expiry");
+    Assert(packetPdfAsset is not null, "packet pdf asset should resolve before TTL expiry");
+    Assert(packetThumbnailAsset is not null, "packet thumbnail asset should resolve before TTL expiry");
+    var resolvedRouteAsset = NotNull(routeAsset, "route cinema asset should resolve before TTL expiry");
+    Assert(resolvedRouteAsset.StorageKey?.StartsWith("r2://creative-assets/active/", StringComparison.Ordinal) == true, "heavy assets should project object-storage keys instead of app-server blobs");
+    Assert(resolvedRouteAsset.ApprovalState == AssetApprovalState.Draft, "generated heavy assets should begin as drafts before approval");
+    Assert(resolvedRouteAsset.RetentionState == AssetRetentionState.ApprovalPending, "generated heavy assets should remain evictable until approved");
+
+    var resolvedPacket = packets.Get(packet.PacketId);
+    Assert(resolvedPacket is not null, "packet factory should retain packet projection state");
+    Assert(resolvedPacket!.PreviewAssetId == previewPacketJob.AssetId, "packet projection should hydrate preview asset id after job completion");
+    Assert(resolvedPacket.PdfAssetId == pdfPacketJob.AssetId, "packet projection should hydrate pdf asset id after job completion");
+    Assert(resolvedPacket.ThumbnailAssetId == thumbnailPacketJob.AssetId, "packet projection should hydrate thumbnail asset id after job completion");
+    var resolvedPacketAttachments = NotNull(resolvedPacket.Attachments, "packet projection should retain attachment projections");
+    Assert(resolvedPacketAttachments.Count == 3, "packet projection should surface all attachment targets");
+    Assert(resolvedPacketAttachments.Any(static attachment => attachment.TargetKind == PacketAttachmentTargetKind.Export), "packet projection should allow export attachments without bespoke orchestration");
+    Assert(resolvedPacketAttachments.All(static attachment => attachment.Artifacts.All(artifact => artifact.JobState == MediaRenderJobState.Succeeded)), "packet attachments should track shared job completion state");
+
+    await AssertThrowsInvalidOperationAsync(
+        () => assets.ApplyLifecycleAsync(
+            completedRouteJob.AssetId!,
+            new AssetLifecycleMutationRequest(Pin: true)),
+        "pinning should require prior approval");
+
+    var approvedRoute = await assets.ApplyLifecycleAsync(
+        completedRouteJob.AssetId!,
+        new AssetLifecycleMutationRequest(ApprovalState: AssetApprovalState.Approved, Pin: true));
+    Assert(approvedRoute is not null, "approved route asset should still be addressable");
+    var resolvedApprovedRoute = NotNull(approvedRoute, "approved route asset should still be addressable");
+    Assert(resolvedApprovedRoute.ApprovalState == AssetApprovalState.Approved, "approval mutation should promote the asset");
+    Assert(resolvedApprovedRoute.IsPinned, "approved asset should allow pinning");
+    Assert(resolvedApprovedRoute.RetentionState == AssetRetentionState.Pinned, "pinned approved asset should stop being evictable");
+    Assert(resolvedApprovedRoute.StorageClass == AssetStorageClass.LongTermObjectStorage, "approved pinned assets should move to long-term object storage posture");
+    Assert(assets.Resolve(completedRouteJob.AssetId!)?.RetentionState == AssetRetentionState.Pinned, "pinned assets should remain resolvable");
+
+    var cachedPolicy = new AssetLifecyclePolicy(
+        CacheTtl: TimeSpan.FromMinutes(5),
+        LongTermCache: false,
+        MaxBytes: 1024,
+        RequiresApproval: false,
+        PersistOnApproval: false,
+        StorageClass: AssetStorageClass.ObjectStorage,
+        AllowPersistentPinning: true);
+    var cachedFirst = await assets.StoreAsync("portrait/cache", "<portrait>same</portrait>", "entity-cache", cachedPolicy);
+    var cachedSecond = await assets.StoreAsync("portrait/cache", "<portrait>same</portrait>", "entity-cache", cachedPolicy);
+    Assert(cachedFirst.AssetId == cachedSecond.AssetId, "asset lifecycle should reuse identical active cache entries");
+    Assert(cachedSecond.CacheReused, "second store should report cache reuse");
+
+    var shortDraftPolicy = new AssetLifecyclePolicy(
+        CacheTtl: TimeSpan.FromMilliseconds(50),
+        LongTermCache: false,
+        MaxBytes: 2048,
+        RequiresApproval: true,
+        PersistOnApproval: true,
+        StorageClass: AssetStorageClass.ObjectStorage,
+        AllowPersistentPinning: true);
+    var expiringDraft = await assets.StoreAsync("news/video", "<draft>expire</draft>", "campaign-expire", shortDraftPolicy);
+    var expiringDraftCatalog = assets.Resolve(expiringDraft.AssetId);
+    Assert(expiringDraftCatalog is not null, "new draft asset should resolve before sweep");
+    var resolvedExpiringDraft = NotNull(expiringDraftCatalog, "new draft asset should resolve before sweep");
+    var draftSweep = assets.SweepExpired(resolvedExpiringDraft.CreatedAtUtc + shortDraftPolicy.CacheTtl + TimeSpan.FromMilliseconds(1));
+    Assert(draftSweep.ExpiredAssetCount >= 1, "sweep should expire draft assets once TTL elapses");
+    Assert(assets.Resolve(expiringDraft.AssetId) is null, "expired draft asset should become unavailable");
+
+    var persistentAsset = await assets.StoreAsync("packet/brief", "<html>persist</html>", "packet-demo", shortDraftPolicy);
+    var persistentCatalog = assets.Resolve(persistentAsset.AssetId);
+    Assert(persistentCatalog is not null, "persistent candidate should resolve before approval");
+    var resolvedPersistentCatalog = NotNull(persistentCatalog, "persistent candidate should resolve before approval");
+    var persisted = await assets.ApplyLifecycleAsync(
+        persistentAsset.AssetId,
+        new AssetLifecycleMutationRequest(ApprovalState: AssetApprovalState.Approved));
+    Assert(persisted?.RetentionState == AssetRetentionState.Persisted, "approval should persist assets configured for approval-aware retention");
+    assets.SweepExpired(resolvedPersistentCatalog.CreatedAtUtc + shortDraftPolicy.CacheTtl + TimeSpan.FromMilliseconds(1));
+    Assert(assets.Resolve(persistentAsset.AssetId)?.ApprovalState == AssetApprovalState.Approved, "approved persisted asset should survive TTL sweep");
+    Assert(jobs.List().Count >= 6, "media job service should retain job status history for all creative artifact types");
 }
 
 async Task<MediaRenderJobStatus> WaitForSucceededJobAsync(IMediaRenderJobService jobs, string jobId)
@@ -260,6 +739,31 @@ async Task<MediaRenderJobStatus> WaitForSucceededJobAsync(IMediaRenderJobService
     }
 
     throw new TimeoutException($"job '{jobId}' did not finish in time");
+}
+
+async Task AssertThrowsInvalidOperationAsync(Func<Task> action, string message)
+{
+    try
+    {
+        await action();
+    }
+    catch (InvalidOperationException)
+    {
+        return;
+    }
+
+    throw new InvalidOperationException(message);
+}
+
+T NotNull<T>(T? value, string message)
+    where T : class
+{
+    if (value is null)
+    {
+        throw new InvalidOperationException(message);
+    }
+
+    return value;
 }
 
 void Assert(bool condition, string message)

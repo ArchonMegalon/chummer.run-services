@@ -44,7 +44,8 @@ public sealed class AiGatewayService : IAiGatewayService
                 Decision: decision,
                 Output: null,
                 Success: false,
-                Error: budgetResult.RejectedReason);
+                Error: budgetResult.RejectedReason,
+                Prompt: ResolvePromptResult(request));
         }
 
         var provider = _providers.FirstOrDefault(x => x.Provider == decision.Provider)
@@ -56,7 +57,8 @@ public sealed class AiGatewayService : IAiGatewayService
                 Decision: decision,
                 Output: null,
                 Success: false,
-                Error: $"{decision.Provider} is not enabled in the current runtime configuration.");
+                Error: $"{decision.Provider} is not enabled in the current runtime configuration.",
+                Prompt: ResolvePromptResult(request));
         }
 
         var output = await provider.GenerateAsync(request, cancellationToken);
@@ -66,7 +68,8 @@ public sealed class AiGatewayService : IAiGatewayService
             Decision: decision,
             Output: output,
             Success: true,
-            Error: null);
+            Error: null,
+            Prompt: ResolvePromptResult(request));
     }
 
     public GatewayRoutePreview Preview(ProviderRouteRequest request)
@@ -111,4 +114,20 @@ public sealed class AiGatewayService : IAiGatewayService
         !string.IsNullOrWhiteSpace(requestedSessionId)
             ? requestedSessionId
             : $"route:{request.Purpose}";
+
+    private PromptRenderResult? ResolvePromptResult(ProviderRouteRequest request)
+    {
+        if (request.PromptLineage is null)
+        {
+            return null;
+        }
+
+        return new PromptRenderResult(
+            TemplateName: request.PromptLineage.TemplateName,
+            Version: request.PromptLineage.TemplateVersion,
+            RenderedText: request.Prompt,
+            Lineage: request.PromptLineage,
+            MissingInputs: false,
+            UnresolvedPlaceholders: Array.Empty<string>());
+    }
 }

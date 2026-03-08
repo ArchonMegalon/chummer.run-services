@@ -22,6 +22,15 @@ public enum InterruptionLevel
     High
 }
 
+public enum PromptGroundingKind
+{
+    None,
+    RuntimeFacts,
+    LoreRetrieval,
+    PersonaMemory,
+    SessionLedger
+}
+
 public sealed record ProviderRouteRequest(
     string Purpose,
     string Prompt,
@@ -29,12 +38,18 @@ public sealed record ProviderRouteRequest(
     int MaxTokens,
     string? SessionId = null,
     string? PreferredProvider = null,
-    double Temperature = 0.25);
+    double Temperature = 0.25,
+    PromptLineage? PromptLineage = null);
 
 public sealed record ProviderRouteDecision(
     AiProvider Provider,
     string Reason,
-    bool FallbackUsed);
+    bool FallbackUsed,
+    string Tier,
+    string SelectedModel,
+    string ReasoningEffort,
+    double EstimatedCostUsd,
+    string Policy);
 
 public sealed record GatewayExecutionResult(
     string RequestId,
@@ -48,7 +63,8 @@ public sealed record GatewayInvocation(
     ProviderRouteDecision Decision,
     string? Output,
     bool Success,
-    string? Error);
+    string? Error,
+    PromptRenderResult? Prompt = null);
 
 public sealed record ProviderDescriptor(
     string Id,
@@ -61,17 +77,45 @@ public sealed record PromptTemplate(
     string Version,
     string Persona,
     string Content,
-    string? PersonaNote = null);
+    string? PersonaNote = null,
+    string Feature = "general",
+    bool DraftOnly = true,
+    PromptGroundingKind Grounding = PromptGroundingKind.None,
+    IReadOnlyList<string>? Tags = null);
+
+public sealed record PromptGroundingContext(
+    string? RuntimeFingerprint = null,
+    IReadOnlyList<string>? PackProfileIds = null,
+    IReadOnlyList<string>? EvidencePointers = null,
+    string? RetrievalScope = null,
+    string? SceneId = null);
+
+public sealed record PromptLineage(
+    string TemplateName,
+    string TemplateVersion,
+    string Feature,
+    string Persona,
+    bool DraftOnly,
+    PromptGroundingKind Grounding,
+    PromptGroundingContext? GroundingContext,
+    string PromptHash,
+    DateTimeOffset RenderedAtUtc,
+    IReadOnlyList<string> Tags);
 
 public sealed record PromptRenderRequest(
     string TemplateName,
     string Inputs,
-    string Version = "latest");
+    string Version = "latest",
+    PromptGroundingContext? GroundingContext = null,
+    string? EvaluationLabel = null);
 
 public sealed record PromptRenderResult(
     string TemplateName,
     string Version,
-    string RenderedText);
+    string RenderedText,
+    PromptLineage Lineage,
+    bool MissingInputs,
+    IReadOnlyList<string> UnresolvedPlaceholders);
 
 public sealed record ConversationAppendRequest(
     string Role,
@@ -106,18 +150,64 @@ public sealed record EvaluationRequest(
     string Prompt,
     string Response,
     int Rating,
-    string? Notes);
+    string? Notes,
+    PromptLineage? PromptLineage = null,
+    string? EvaluationSuiteId = null,
+    string Evaluator = "human");
 
 public sealed record EvaluationResult(
     string RequestId,
     bool Accepted,
-    IReadOnlyList<string> Flags);
+    IReadOnlyList<string> Flags,
+    PromptLineage? PromptLineage = null,
+    string? EvaluationSuiteId = null,
+    string Evaluator = "human");
+
+public sealed record PromptEvaluationCase(
+    string CaseId,
+    string Label,
+    string TemplateName,
+    string Inputs,
+    string ExpectedSignals,
+    string Version = "latest",
+    PromptGroundingContext? GroundingContext = null);
+
+public sealed record PromptEvaluationRunRequest(
+    string SuiteId,
+    string TemplateName,
+    string Version = "latest",
+    string? PreferredProvider = null,
+    bool StructuredOutput = true,
+    int MaxTokens = 1200,
+    IReadOnlyList<PromptEvaluationCase>? Cases = null);
+
+public sealed record PromptEvaluationCaseResult(
+    string CaseId,
+    string Label,
+    bool Passed,
+    IReadOnlyList<string> Flags,
+    PromptRenderResult Prompt,
+    ProviderRouteDecision Decision,
+    IReadOnlyList<string> MissingSignals);
+
+public sealed record PromptEvaluationRunResult(
+    string RunId,
+    string SuiteId,
+    string TemplateName,
+    string TemplateVersion,
+    bool Passed,
+    int TotalCases,
+    int PassedCases,
+    DateTimeOffset ExecutedAtUtc,
+    IReadOnlyList<PromptEvaluationCaseResult> Cases);
 
 public sealed record SpiderObservation(
     string SessionId,
     string Source,
     string Payload,
-    DateTimeOffset ObservedAtUtc);
+    DateTimeOffset ObservedAtUtc,
+    string? SceneId = null,
+    string? SceneRevision = null);
 
 public sealed record FastSignal(
     string SessionId,
@@ -125,13 +215,46 @@ public sealed record FastSignal(
     int Confidence,
     bool Escalate);
 
+public sealed record EvidencePointer(
+    string Kind,
+    string Reference,
+    string Label,
+    string? Source = null);
+
+public sealed record SpiderTacticalAction(
+    string ActionId,
+    string Label,
+    string Effect);
+
 public sealed record PolicyDecision(
     string SessionId,
     string Action,
     InterruptionLevel InterruptionLevel,
     string Rationale,
     bool ShouldDeliver,
-    TimeSpan? ExpireAfter = null);
+    TimeSpan? ExpireAfter = null,
+    string CardKind = "note",
+    string CardTitle = "",
+    IReadOnlyList<string>? Tags = null,
+    IReadOnlyList<SpiderTacticalAction>? SuggestedActions = null,
+    IReadOnlyList<EvidencePointer>? Evidence = null);
+
+public sealed record SpiderTacticalCard(
+    string CardId,
+    string SessionId,
+    string SceneId,
+    string SceneRevision,
+    string CardKind,
+    string Title,
+    string Summary,
+    InterruptionLevel InterruptionLevel,
+    string Status,
+    string ProjectionFingerprint,
+    IReadOnlyList<string> Tags,
+    IReadOnlyList<SpiderTacticalAction> Actions,
+    IReadOnlyList<EvidencePointer> Evidence,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset? StaleAfterUtc = null);
 
 public sealed record PersonaMemoryQuery(
     string SessionId,
@@ -153,7 +276,10 @@ public sealed record DeliveryOutboxMessage(
     string AutonomyMode,
     string Content,
     DateTimeOffset EnqueuedAtUtc,
-    TimeSpan? StaleAfter = null);
+    TimeSpan? StaleAfter = null,
+    string ProjectionFingerprint = "empty",
+    string CollaborationMode = "local-first",
+    SpiderTacticalCard? Card = null);
 
 public sealed record SessionOverlayEventDto(
     string SessionId,
@@ -163,17 +289,36 @@ public sealed record SessionOverlayEventDto(
     DateTimeOffset AtUtc,
     string EventId);
 
+public sealed record SessionRelayMergeResult(
+    string SessionId,
+    string SceneId,
+    int AcceptedEvents,
+    int DuplicateEvents,
+    int IgnoredEvents,
+    SessionDeltaProjection Projection,
+    DateTimeOffset MergedAtUtc);
+
 public sealed record SessionDeltaProjection(
     string SessionId,
     string SceneId,
     int Version,
+    string ProjectionFingerprint,
+    DateTimeOffset GeneratedAtUtc,
     IReadOnlyList<SessionOverlayEventDto> Events);
 
 public sealed record SessionRuntimeBundleResponse(
     string SessionId,
     string SceneId,
     string BundleVersion,
-    bool Ready);
+    bool Ready,
+    int ProjectionVersion,
+    string ProjectionFingerprint,
+    DateTimeOffset GeneratedAtUtc,
+    IReadOnlyList<string> InvalidationSignals,
+    IReadOnlyList<string> IncludedEventTypes,
+    bool OfflineCapable,
+    string CollaborationMode,
+    IReadOnlyList<string> SupportedExchangeFormats);
 
 public sealed record GatewayStatus(
     bool Enabled,
@@ -219,10 +364,37 @@ public sealed record PortraitForgeResult(
     TimeSpan? CacheTtl,
     double Confidence);
 
+public enum AssetStorageClass
+{
+    ObjectStorage,
+    LongTermObjectStorage
+}
+
+public enum AssetApprovalState
+{
+    Draft,
+    Approved,
+    Rejected
+}
+
+public enum AssetRetentionState
+{
+    CacheOnly,
+    ApprovalPending,
+    Persisted,
+    Pinned,
+    Rejected,
+    Expired
+}
+
 public sealed record AssetLifecyclePolicy(
     TimeSpan CacheTtl,
     bool LongTermCache,
-    int MaxBytes);
+    int MaxBytes,
+    bool RequiresApproval = false,
+    bool PersistOnApproval = false,
+    AssetStorageClass StorageClass = AssetStorageClass.ObjectStorage,
+    bool AllowPersistentPinning = true);
 
 public sealed record AssetCatalogItem(
     string AssetId,
@@ -232,18 +404,45 @@ public sealed record AssetCatalogItem(
     string? Source,
     AssetLifecyclePolicy? Policy,
     DateTimeOffset CreatedAtUtc,
-    DateTimeOffset? ExpiresAtUtc);
+    DateTimeOffset? ExpiresAtUtc,
+    string? StorageKey = null,
+    AssetStorageClass StorageClass = AssetStorageClass.ObjectStorage,
+    AssetApprovalState ApprovalState = AssetApprovalState.Draft,
+    AssetRetentionState RetentionState = AssetRetentionState.CacheOnly,
+    bool IsPinned = false,
+    int CacheHitCount = 0,
+    DateTimeOffset? LastAccessedAtUtc = null,
+    DateTimeOffset? ApprovedAtUtc = null);
 
 public sealed record AssetRenderResult(
     string AssetId,
     string Url,
-    AssetLifecyclePolicy? Policy = null);
+    AssetLifecyclePolicy? Policy = null,
+    AssetApprovalState ApprovalState = AssetApprovalState.Draft,
+    AssetRetentionState RetentionState = AssetRetentionState.CacheOnly,
+    string? StorageKey = null,
+    AssetStorageClass StorageClass = AssetStorageClass.ObjectStorage,
+    bool CacheReused = false);
+
+public sealed record AssetLifecycleMutationRequest(
+    AssetApprovalState? ApprovalState = null,
+    bool? Pin = null,
+    bool? Persist = null,
+    string? Reason = null);
+
+public sealed record AssetLifecycleSweepResult(
+    int ExpiredAssetCount,
+    int ActiveAssetCount,
+    DateTimeOffset SweptAtUtc);
 
 public enum MediaRenderJobType
 {
     NewsBriefVideo,
     RouteCinemaVideo,
-    NpcMessageVideo
+    NpcMessageVideo,
+    PacketPreview,
+    PacketPdf,
+    PacketThumbnail
 }
 
 public enum MediaRenderJobState
@@ -262,7 +461,10 @@ public sealed record MediaRenderJobEnqueueRequest(
     string Payload,
     string Source,
     TimeSpan? CacheTtl = null,
-    int MaxBytes = 0);
+    int MaxBytes = 0,
+    bool RequiresApproval = false,
+    bool PersistOnApproval = false,
+    bool AllowPersistentPinning = true);
 
 public sealed record MediaRenderJobStatus(
     string JobId,
@@ -279,15 +481,58 @@ public sealed record PacketFactoryRequest(
     string Title,
     string Subject,
     string? SceneId = null,
-    IReadOnlyList<string>? References = null);
+    IReadOnlyList<string>? References = null,
+    IReadOnlyList<PacketAttachmentRequest>? Attachments = null);
+
+public enum PacketArtifactRole
+{
+    Preview,
+    Pdf,
+    Thumbnail
+}
+
+public enum PacketAttachmentTargetKind
+{
+    Campaign,
+    Message,
+    Export
+}
+
+public sealed record PacketArtifactHandle(
+    PacketArtifactRole Role,
+    string Category,
+    string JobId,
+    MediaRenderJobState JobState,
+    string? AssetId = null,
+    TimeSpan? CacheTtl = null);
+
+public sealed record PacketAttachmentRequest(
+    PacketAttachmentTargetKind TargetKind,
+    string TargetId,
+    string? TargetLabel = null);
+
+public sealed record PacketAttachmentBatchRequest(
+    IReadOnlyList<PacketAttachmentRequest> Attachments);
+
+public sealed record PacketAttachmentRecord(
+    string AttachmentId,
+    string PacketId,
+    PacketAttachmentTargetKind TargetKind,
+    string TargetId,
+    string? TargetLabel,
+    DateTimeOffset AttachedAtUtc,
+    IReadOnlyList<PacketArtifactHandle> Artifacts);
 
 public sealed record PacketFactoryResult(
     string PacketId,
     string Title,
     string Subject,
     string Html,
-    string PreviewAssetId,
+    string? PreviewAssetId,
     string? PdfAssetId = null,
+    string? ThumbnailAssetId = null,
+    IReadOnlyList<PacketArtifactHandle>? Artifacts = null,
+    IReadOnlyList<PacketAttachmentRecord>? Attachments = null,
     IReadOnlyList<string>? Evidence = null);
 
 public sealed record RouteCinemaRequest(
@@ -428,7 +673,10 @@ public sealed record DeliveryOutboxCreateRequest(
     string ApprovalState,
     string AutonomyMode,
     TimeSpan? Ttl = null,
-    DateTimeOffset? SceneStartedAtUtc = null);
+    DateTimeOffset? SceneStartedAtUtc = null,
+    string ProjectionFingerprint = "empty",
+    string CollaborationMode = "local-first",
+    SpiderTacticalCard? Card = null);
 
 public sealed record SessionMemoryDraftRequest(
     string SessionId,

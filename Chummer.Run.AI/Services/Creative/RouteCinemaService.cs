@@ -55,7 +55,10 @@ public sealed class RouteCinemaService : IRouteCinemaService
                 Payload: serialized,
                 Source: request.CampaignId,
                 CacheTtl: TimeSpan.FromDays(7),
-                MaxBytes: 5_000_000),
+                MaxBytes: 5_000_000,
+                RequiresApproval: true,
+                PersistOnApproval: true,
+                AllowPersistentPinning: true),
             cancellationToken);
 
         return new RouteCinemaResult(

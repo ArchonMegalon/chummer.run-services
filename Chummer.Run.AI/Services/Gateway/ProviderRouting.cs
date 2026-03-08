@@ -39,65 +39,100 @@ public sealed class ProviderRouter : IProviderRouter
     {
         if (_providerEnabled.Values.All(enabled => !enabled))
         {
-            return new ProviderRouteDecision(
-                Provider: AiProvider.AiMagicx,
-                Reason: "No provider adapters are enabled in config.",
-                FallbackUsed: true);
+            return BuildDecision(
+                request,
+                AiProvider.AiMagicx,
+                "No provider adapters are enabled in config.",
+                fallbackUsed: true);
         }
 
         var preferred = ParsePreferred(request.PreferredProvider);
         if (preferred.HasValue && IsEnabled(preferred.Value))
         {
-            return new ProviderRouteDecision(
-                Provider: preferred.Value,
-                Reason: "Preferred provider requested and enabled.",
-                FallbackUsed: false);
+            return BuildDecision(
+                request,
+                preferred.Value,
+                "Preferred provider requested and enabled.",
+                fallbackUsed: false);
         }
 
         if (request.StructuredOutput && IsEnabled(AiProvider.AiMagicx))
         {
-            return new ProviderRouteDecision(
-                Provider: AiProvider.AiMagicx,
-                Reason: "Structured request uses primary AI Magicx adapter.",
-                FallbackUsed: false);
+            return BuildDecision(
+                request,
+                AiProvider.AiMagicx,
+                "Structured request uses primary AI Magicx adapter.",
+                fallbackUsed: false);
         }
 
         if (IsEnabled(AiProvider.AiMagicx))
         {
-            return new ProviderRouteDecision(
-                Provider: AiProvider.AiMagicx,
-                Reason: "Default primary adapter for tool-rich workflow.",
-                FallbackUsed: false);
+            return BuildDecision(
+                request,
+                AiProvider.AiMagicx,
+                "Default primary adapter for tool-rich workflow.",
+                fallbackUsed: false);
         }
 
         if (IsEnabled(AiProvider.OneMinAi))
         {
-            return new ProviderRouteDecision(
-                Provider: AiProvider.OneMinAi,
-                Reason: "AI Magicx disabled; fallback to 1min.AI for lower-cost path.",
-                FallbackUsed: true);
+            return BuildDecision(
+                request,
+                AiProvider.OneMinAi,
+                "AI Magicx disabled; fallback to 1min.AI for lower-cost path.",
+                fallbackUsed: true);
         }
 
         if (IsEnabled(AiProvider.ChatPlayground))
         {
-            return new ProviderRouteDecision(
-                Provider: AiProvider.ChatPlayground,
-                Reason: "Both primary and fallback adapters are disabled; using eval-only adapter.",
-                FallbackUsed: true);
+            return BuildDecision(
+                request,
+                AiProvider.ChatPlayground,
+                "Both primary and fallback adapters are disabled; using eval-only adapter.",
+                fallbackUsed: true);
         }
 
         if (IsEnabled(AiProvider.BrowserAct))
         {
-            return new ProviderRouteDecision(
-                Provider: AiProvider.BrowserAct,
-                Reason: "No preferred provider available; browser adapter selected as last-chance path.",
-                FallbackUsed: true);
+            return BuildDecision(
+                request,
+                AiProvider.BrowserAct,
+                "No preferred provider available; browser adapter selected as last-chance path.",
+                fallbackUsed: true);
         }
 
+        return BuildDecision(
+            request,
+            AiProvider.AiMagicx,
+            "No configured fallback enabled; routed to primary provider for evaluation only.",
+            fallbackUsed: true);
+    }
+
+    private static ProviderRouteDecision BuildDecision(
+        ProviderRouteRequest request,
+        AiProvider provider,
+        string reason,
+        bool fallbackUsed)
+    {
+        var tier = request.MaxTokens >= 1200 || request.StructuredOutput ? "complex" : "standard";
+        var selectedModel = tier == "complex" ? "gpt-5.4" : "gpt-5.4-mini";
+        var reasoningEffort = tier == "complex" ? "medium" : "low";
+        var estimatedCostUsd = tier == "complex"
+            ? 0.0631
+            : Math.Round(Math.Max(0.005, request.MaxTokens / 100000d), 4);
+        var policy = tier == "complex"
+            ? "complex keyword policy"
+            : "default routing policy";
+
         return new ProviderRouteDecision(
-            Provider: AiProvider.AiMagicx,
-            Reason: "No configured fallback enabled; routed to primary provider for evaluation only.",
-            FallbackUsed: true);
+            Provider: provider,
+            Reason: reason,
+            FallbackUsed: fallbackUsed,
+            Tier: tier,
+            SelectedModel: selectedModel,
+            ReasoningEffort: reasoningEffort,
+            EstimatedCostUsd: estimatedCostUsd,
+            Policy: policy);
     }
 
     private bool IsEnabled(AiProvider provider)

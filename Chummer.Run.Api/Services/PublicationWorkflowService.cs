@@ -39,6 +39,9 @@ public sealed class PublicationWorkflowService : IPublicationWorkflowService
         public required DateTimeOffset CreatedAtUtc { get; init; }
         public DateTimeOffset UpdatedAtUtc { get; set; }
         public PublicationState State { get; set; }
+        public string? LifecycleNote { get; set; }
+        public string? SupersededByArtifactId { get; set; }
+        public DateTimeOffset? PublishedAtUtc { get; set; }
         public int Version { get; set; }
         public List<PublicationEvent> Events { get; } = new();
     }
@@ -119,17 +122,18 @@ public sealed class PublicationWorkflowService : IPublicationWorkflowService
                     BuildConcurrencyToken(row));
             }
 
-            if (row.State is PublicationState.Published or PublicationState.Delisted)
+            if (IsImmutablePublicationState(row.State))
             {
                 return new(
                     PublicationMutationStatus.Conflict,
                     ToResponse(row),
-                    "published or delisted publications cannot be reviewed again.",
+                    "published lifecycle publications cannot be reviewed again.",
                     BuildConcurrencyToken(row));
             }
 
             var now = DateTimeOffset.UtcNow;
             row.State = request.Approved ? PublicationState.Approved : PublicationState.Rejected;
+            row.LifecycleNote = request.Notes;
             row.UpdatedAtUtc = now;
             row.Version++;
             row.Events.Add(new PublicationEvent(
@@ -173,6 +177,8 @@ public sealed class PublicationWorkflowService : IPublicationWorkflowService
 
             var now = DateTimeOffset.UtcNow;
             row.State = PublicationState.Published;
+            row.LifecycleNote = request.Notes;
+            row.PublishedAtUtc ??= now;
             row.UpdatedAtUtc = now;
             row.Version++;
             row.Events.Add(new PublicationEvent(
@@ -210,20 +216,86 @@ public sealed class PublicationWorkflowService : IPublicationWorkflowService
 
             if (normalizedAction is "delist" or "delisted")
             {
-                if (row.State == PublicationState.Published)
+                if (row.State is not (PublicationState.Published or PublicationState.Deprecated or PublicationState.Superseded))
                 {
-                    row.State = PublicationState.Delisted;
-                    row.UpdatedAtUtc = now;
-                    row.Version++;
-                    row.Events.Add(new PublicationEvent(
-                        EventId: $"evt_{Guid.NewGuid():N}",
-                        PublicationId: row.PublicationId,
-                        EventType: PublicationEventType.Delisted,
-                        Actor: request.Moderator,
-                        Details: request.Reason ?? "Delisted by moderation.",
-                        AtUtc: now));
+                    return new(
+                        PublicationMutationStatus.Conflict,
+                        ToResponse(row),
+                        "only published lifecycle entries can be delisted.",
+                        BuildConcurrencyToken(row));
                 }
 
+                row.State = PublicationState.Delisted;
+                row.LifecycleNote = request.Reason ?? "Delisted by moderation.";
+                row.UpdatedAtUtc = now;
+                row.Version++;
+                row.Events.Add(new PublicationEvent(
+                    EventId: $"evt_{Guid.NewGuid():N}",
+                    PublicationId: row.PublicationId,
+                    EventType: PublicationEventType.Delisted,
+                    Actor: request.Moderator,
+                    Details: row.LifecycleNote,
+                    AtUtc: now));
+                return new(PublicationMutationStatus.Success, ToResponse(row), CurrentConcurrencyToken: BuildConcurrencyToken(row));
+            }
+
+            if (normalizedAction is "deprecate" or "deprecated")
+            {
+                if (row.State is not (PublicationState.Published or PublicationState.Delisted or PublicationState.Superseded))
+                {
+                    return new(
+                        PublicationMutationStatus.Conflict,
+                        ToResponse(row),
+                        "only published lifecycle entries can be deprecated.",
+                        BuildConcurrencyToken(row));
+                }
+
+                row.State = PublicationState.Deprecated;
+                row.LifecycleNote = request.Reason ?? "Deprecated by moderation.";
+                row.UpdatedAtUtc = now;
+                row.Version++;
+                row.Events.Add(new PublicationEvent(
+                    EventId: $"evt_{Guid.NewGuid():N}",
+                    PublicationId: row.PublicationId,
+                    EventType: PublicationEventType.Deprecated,
+                    Actor: request.Moderator,
+                    Details: row.LifecycleNote,
+                    AtUtc: now));
+                return new(PublicationMutationStatus.Success, ToResponse(row), CurrentConcurrencyToken: BuildConcurrencyToken(row));
+            }
+
+            if (normalizedAction is "supersede" or "superseded")
+            {
+                if (row.State is not (PublicationState.Published or PublicationState.Delisted or PublicationState.Deprecated))
+                {
+                    return new(
+                        PublicationMutationStatus.Conflict,
+                        ToResponse(row),
+                        "only published lifecycle entries can be superseded.",
+                        BuildConcurrencyToken(row));
+                }
+
+                if (string.IsNullOrWhiteSpace(request.SupersededByArtifactId))
+                {
+                    return new(
+                        PublicationMutationStatus.Conflict,
+                        ToResponse(row),
+                        "supersede moderation requires a replacement artifact id.",
+                        BuildConcurrencyToken(row));
+                }
+
+                row.State = PublicationState.Superseded;
+                row.SupersededByArtifactId = request.SupersededByArtifactId.Trim();
+                row.LifecycleNote = request.Reason ?? $"Superseded by {row.SupersededByArtifactId}.";
+                row.UpdatedAtUtc = now;
+                row.Version++;
+                row.Events.Add(new PublicationEvent(
+                    EventId: $"evt_{Guid.NewGuid():N}",
+                    PublicationId: row.PublicationId,
+                    EventType: PublicationEventType.Superseded,
+                    Actor: request.Moderator,
+                    Details: row.LifecycleNote,
+                    AtUtc: now));
                 return new(PublicationMutationStatus.Success, ToResponse(row), CurrentConcurrencyToken: BuildConcurrencyToken(row));
             }
 
@@ -248,6 +320,10 @@ public sealed class PublicationWorkflowService : IPublicationWorkflowService
             Title: row.Title,
             SubmittedBy: row.SubmittedBy,
             State: row.State,
+            LifecycleNote: row.LifecycleNote,
+            SupersededByArtifactId: row.SupersededByArtifactId,
+            PublishedAtUtc: row.PublishedAtUtc,
+            ImmutableRetentionRequired: IsImmutablePublicationState(row.State),
             CreatedAtUtc: row.CreatedAtUtc,
             UpdatedAtUtc: row.UpdatedAtUtc,
             Version: row.Version,
@@ -267,4 +343,10 @@ public sealed class PublicationWorkflowService : IPublicationWorkflowService
         var expected = BuildConcurrencyToken(row);
         return string.Equals(ifMatch.Trim(), expected, StringComparison.Ordinal);
     }
+
+    private static bool IsImmutablePublicationState(PublicationState state) =>
+        state is PublicationState.Published
+            or PublicationState.Delisted
+            or PublicationState.Deprecated
+            or PublicationState.Superseded;
 }

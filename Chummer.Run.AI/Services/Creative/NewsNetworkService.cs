@@ -46,7 +46,10 @@ public sealed class NewsNetworkService : INewsNetworkService
                 Payload: BuildVideoScript(items),
                 Source: request.CampaignId,
                 CacheTtl: TimeSpan.FromDays(3),
-                MaxBytes: 8_000_000),
+                MaxBytes: 8_000_000,
+                RequiresApproval: true,
+                PersistOnApproval: true,
+                AllowPersistentPinning: true),
             cancellationToken);
 
         return new NewsBriefResult(

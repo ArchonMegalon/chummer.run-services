@@ -188,11 +188,53 @@ public sealed class AiGatewayController : ControllerBase
         return Ok(_evaluationStore.Add(request));
     }
 
+    [HttpGet("evaluations")]
+    [ProducesResponseType<IEnumerable<EvaluationResult>>(StatusCodes.Status200OK)]
+    public ActionResult<IEnumerable<EvaluationResult>> ListEvaluations()
+    {
+        return Ok(_evaluationStore.GetAll());
+    }
+
     [HttpGet("evaluations/{requestId}")]
     [ProducesResponseType<EvaluationResult>(StatusCodes.Status200OK)]
     public ActionResult<EvaluationResult> GetEvaluation([FromRoute] string requestId)
     {
         var result = _evaluationStore.TryGet(requestId);
+        return result is null ? NotFound() : Ok(result);
+    }
+
+    [HttpPost("evaluations/runs")]
+    [ProducesResponseType<PromptEvaluationRunResult>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public ActionResult<PromptEvaluationRunResult> RunEvaluations([FromBody] PromptEvaluationRunRequest? request)
+    {
+        if (request is null)
+        {
+            return BadRequest("Evaluation run request is required.");
+        }
+
+        try
+        {
+            return Ok(_evaluationStore.Run(request));
+        }
+        catch (Exception exception)
+        {
+            return BadRequest(exception.Message);
+        }
+    }
+
+    [HttpGet("evaluations/runs")]
+    [ProducesResponseType<IEnumerable<PromptEvaluationRunResult>>(StatusCodes.Status200OK)]
+    public ActionResult<IEnumerable<PromptEvaluationRunResult>> ListEvaluationRuns()
+    {
+        return Ok(_evaluationStore.GetRuns());
+    }
+
+    [HttpGet("evaluations/runs/{runId}")]
+    [ProducesResponseType<PromptEvaluationRunResult>(StatusCodes.Status200OK)]
+    public ActionResult<PromptEvaluationRunResult> GetEvaluationRun([FromRoute] string runId)
+    {
+        var result = _evaluationStore.TryGetRun(runId);
         return result is null ? NotFound() : Ok(result);
     }
 

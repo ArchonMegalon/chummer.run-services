@@ -19,6 +19,8 @@ public sealed class HubRegistryController : ControllerBase
     [ProducesResponseType<RegistrySearchResponse>(StatusCodes.Status200OK)]
     public ActionResult<RegistrySearchResponse> SearchArtifacts(
         [FromQuery] string? query = null,
+        [FromQuery] string? kind = null,
+        [FromQuery] string? state = null,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20)
     {
@@ -32,13 +34,23 @@ public sealed class HubRegistryController : ControllerBase
             return BadRequest("pageSize must be between 1 and 100.");
         }
 
+        if (!TryParseKind(kind, out var parsedKind, out var kindError))
+        {
+            return BadRequest(kindError);
+        }
+
+        if (!TryParseState(state, out var parsedState, out var stateError))
+        {
+            return BadRequest(stateError);
+        }
+
         var response = new RegistrySearchResponse(
-            Items: _artifactStore.Search(query, page, pageSize)
+            Items: _artifactStore.Search(query, parsedKind, parsedState, page, pageSize)
                 .Select(ToSearchItem)
                 .ToList(),
             Page: page,
             PageSize: pageSize,
-            TotalCount: _artifactStore.SearchCount(query));
+            TotalCount: _artifactStore.SearchCount(query, parsedKind, parsedState));
 
         return Ok(response);
     }
@@ -47,10 +59,12 @@ public sealed class HubRegistryController : ControllerBase
     [ProducesResponseType<RegistrySearchResponse>(StatusCodes.Status200OK)]
     public ActionResult<RegistrySearchResponse> ListArtifacts(
         [FromQuery] string? query = null,
+        [FromQuery] string? kind = null,
+        [FromQuery] string? state = null,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20)
     {
-        return SearchArtifacts(query, page, pageSize);
+        return SearchArtifacts(query, kind, state, page, pageSize);
     }
 
     [HttpPost("artifacts")]
@@ -119,9 +133,88 @@ public sealed class HubRegistryController : ControllerBase
             Kind: metadata.Kind.ToString(),
             Version: metadata.Version,
             Summary: metadata.Summary ?? $"Preview for artifact '{id}'.",
+            State: metadata.State.ToString(),
+            StateReason: metadata.StateReason,
+            AcceptingNewInstalls: metadata.State == HubArtifactState.Active,
+            ImmutableRetentionRequired: metadata.ImmutableRetentionRequired,
+            SupersededByArtifactId: metadata.SupersededByArtifactId,
             Tags: Array.Empty<string>());
 
         return Ok(response);
+    }
+
+    [HttpGet("projections")]
+    [ProducesResponseType<RegistryProjectionListResponse>(StatusCodes.Status200OK)]
+    public ActionResult<RegistryProjectionListResponse> ListProjections(
+        [FromQuery] string? query = null,
+        [FromQuery] string? kind = null,
+        [FromQuery] string? state = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20)
+    {
+        if (page < 1)
+        {
+            return BadRequest("page must be at least 1.");
+        }
+
+        if (pageSize is < 1 or > 100)
+        {
+            return BadRequest("pageSize must be between 1 and 100.");
+        }
+
+        if (!TryParseKind(kind, out var parsedKind, out var kindError))
+        {
+            return BadRequest(kindError);
+        }
+
+        if (!TryParseState(state, out var parsedState, out var stateError))
+        {
+            return BadRequest(stateError);
+        }
+
+        return Ok(new RegistryProjectionListResponse(
+            Items: _artifactStore.SearchProjections(query, parsedKind, parsedState, page, pageSize),
+            Page: page,
+            PageSize: pageSize,
+            TotalCount: _artifactStore.SearchProjectionCount(query, parsedKind, parsedState)));
+    }
+
+    [HttpGet("artifacts/{id}/projection")]
+    [ProducesResponseType<RegistryProjectionResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public ActionResult<RegistryProjectionResponse> GetProjection([FromRoute] string id)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            return BadRequest("id is required.");
+        }
+
+        var projection = _artifactStore.GetProjection(id);
+        if (projection is null)
+        {
+            return NotFound();
+        }
+
+        return Ok(projection);
+    }
+
+    [HttpGet("artifacts/{id}/install-projection")]
+    [ProducesResponseType<HubArtifactInstallProjection>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public ActionResult<HubArtifactInstallProjection> GetInstallProjection([FromRoute] string id)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            return BadRequest("id is required.");
+        }
+
+        var projection = _artifactStore.GetInstallProjection(id);
+        if (projection is null)
+        {
+            return NotFound();
+        }
+
+        return Ok(projection);
     }
 
     [HttpPatch("artifacts/{id}/state")]
@@ -271,10 +364,56 @@ public sealed class HubRegistryController : ControllerBase
             Reviews: Array.Empty<HubReviewResponse>()));
     }
 
+    private static bool TryParseKind(string? value, out HubArtifactKind? kind, out string? error)
+    {
+        error = null;
+        kind = null;
+
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return true;
+        }
+
+        if (Enum.TryParse<HubArtifactKind>(value, true, out var parsed))
+        {
+            kind = parsed;
+            return true;
+        }
+
+        error = "kind must be one of RulePack, RuleProfile, BuildKit, NpcVault, BuildIdea, or RuntimeBundle.";
+        return false;
+    }
+
+    private static bool TryParseState(string? value, out HubArtifactState? state, out string? error)
+    {
+        error = null;
+        state = null;
+
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return true;
+        }
+
+        if (Enum.TryParse<HubArtifactState>(value, true, out var parsed))
+        {
+            state = parsed;
+            return true;
+        }
+
+        error = "state must be one of Active, Delisted, Deprecated, Superseded, or BannedButRetained.";
+        return false;
+    }
+
     private static RegistrySearchItem ToSearchItem(HubArtifactMetadata metadata) => new(
         Id: metadata.Id,
         Name: metadata.Name,
         Kind: metadata.Kind.ToString(),
         Version: metadata.Version,
-        Summary: metadata.Summary ?? string.Empty);
+        Summary: metadata.Summary ?? string.Empty,
+        State: metadata.State.ToString(),
+        AcceptingNewInstalls: metadata.State == HubArtifactState.Active,
+        ImmutableRetentionRequired: metadata.ImmutableRetentionRequired,
+        InstallCount: metadata.InstallCount,
+        ActiveRuntimeRefCount: metadata.ActiveRuntimeRefCount,
+        SupersededByArtifactId: metadata.SupersededByArtifactId);
 }

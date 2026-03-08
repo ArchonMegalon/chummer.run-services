@@ -36,7 +36,14 @@ public sealed class PortraitForgeService : IPortraitForgeService
         }
 
         var created = new List<PortraitVariant>();
-        var policy = new AssetLifecyclePolicy(TimeSpan.FromDays(180), true, 2_000_000);
+        var policy = new AssetLifecyclePolicy(
+            CacheTtl: TimeSpan.FromDays(180),
+            LongTermCache: false,
+            MaxBytes: 2_000_000,
+            RequiresApproval: true,
+            PersistOnApproval: true,
+            StorageClass: AssetStorageClass.ObjectStorage,
+            AllowPersistentPinning: true);
         foreach (var variant in Variants)
         {
             var isUnderscover = variant.Contains("undercover", StringComparison.OrdinalIgnoreCase) && request.AllowUnderscover;

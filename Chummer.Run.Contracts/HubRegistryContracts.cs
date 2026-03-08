@@ -45,15 +45,20 @@ public sealed record HubArtifactMetadata(
     string? Summary,
     string? RuntimeFingerprint,
     string? StateReason,
+    string? SupersededByArtifactId,
+    bool ImmutableRetentionRequired,
     int InstallCount,
     int ActiveRuntimeRefCount,
     int ReviewCount,
     double AverageReviewScore,
-    DateTimeOffset CreatedAtUtc);
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset UpdatedAtUtc,
+    DateTimeOffset? LifecycleChangedAtUtc);
 
 public sealed record HubArtifactStateChangeRequest(
     string? RequestedBy,
     HubArtifactState TargetState,
+    string? SupersededByArtifactId,
     string? Reason);
 
 public sealed record HubArtifactStateResponse(
@@ -61,13 +66,29 @@ public sealed record HubArtifactStateResponse(
     HubArtifactKind Kind,
     string Version,
     HubArtifactState State,
-    string? StateReason);
+    string? StateReason,
+    string? SupersededByArtifactId,
+    DateTimeOffset ChangedAtUtc);
 
 public sealed record HubArtifactDeleteAttemptResponse(
     string Id,
     bool Accepted,
     string Message,
     HubArtifactState State);
+
+public sealed record HubArtifactInstallProjection(
+    string ArtifactId,
+    HubArtifactKind Kind,
+    string Version,
+    HubArtifactState State,
+    string? SupersededByArtifactId,
+    bool ImmutableRetentionRequired,
+    bool AcceptingNewInstalls,
+    int InstallCount,
+    int ActiveRuntimeRefCount,
+    bool HasInstallReferences,
+    bool HasRuntimeReferences,
+    DateTimeOffset LastInstalledAtUtc);
 
 public sealed record HubInstallEvent(
     [property: Required(AllowEmptyStrings = false), StringLength(128)] string ArtifactId,
