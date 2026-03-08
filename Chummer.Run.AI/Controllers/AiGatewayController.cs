@@ -240,6 +240,30 @@ public sealed class AiGatewayController : ControllerBase
         return Ok(_personaMemoryService.Search(sessionId, effectiveQuery));
     }
 
+    [HttpPost("persona/{sessionId}/cards")]
+    [ProducesResponseType<PersonaMemoryCard>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public ActionResult<PersonaMemoryCard> UpsertPersonaCard(
+        [FromRoute] string sessionId,
+        [FromBody] PersonaMemoryCard? card)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId))
+        {
+            return BadRequest("sessionId is required.");
+        }
+
+        if (card is null || string.IsNullOrWhiteSpace(card.PersonaId))
+        {
+            return BadRequest("persona card is required.");
+        }
+
+        var effectiveCard = card.UpdatedAtUtc == default
+            ? card with { UpdatedAtUtc = DateTimeOffset.UtcNow }
+            : card;
+        _personaMemoryService.Upsert(sessionId, effectiveCard);
+        return Accepted(effectiveCard);
+    }
+
     [HttpPost("session-memory/draft")]
     [ProducesResponseType<SessionMemoryDraftResult>(StatusCodes.Status200OK)]
     public ActionResult<SessionMemoryDraftResult> DraftFromSession([FromBody] SessionMemoryDraftRequest? request)

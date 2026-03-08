@@ -1,5 +1,6 @@
 using Chummer.Run.AI.Services.Assets;
 using Chummer.Run.AI.Services.Creative;
+using Chummer.Run.AI.Services.Lore;
 using Chummer.Run.AI.Services.Session;
 using Chummer.Run.Api.Services;
 using Chummer.Run.Contracts.AI;
@@ -18,6 +19,7 @@ await VerifyPublicationWorkflowAsync();
 VerifyIdentityWorkflow();
 VerifyRegistryWorkflow();
 await VerifySessionWorkflowAsync();
+VerifyLoreAndPersonaWorkflow();
 await VerifyCreativeWorkflowAsync();
 
 Console.WriteLine("run-services in-process smoke passed");
@@ -131,6 +133,59 @@ async Task VerifySessionWorkflowAsync()
 
     Assert(draft.UnresolvedHooks.Count == 1, "memory drafts should lift unresolved hooks from the event log");
     Assert(draft.RelationshipChanges.Count == 1, "memory drafts should surface relationship shifts");
+}
+
+void VerifyLoreAndPersonaWorkflow()
+{
+    var lore = new LoreService();
+    lore.Ingest(new LoreIngestionRequest(
+        ChunkId: "chunk_redmond_matrix",
+        Source: "grid_index",
+        Jurisdiction: "Seattle Metroplex",
+        District: "Redmond",
+        TopicTags: "matrix,security",
+        CampaignScope: "legwork",
+        PackProfileLinkage: "pack_redmond",
+        Content: "Matrix security chatter spikes around the Redmond exchange."));
+    lore.Ingest(new LoreIngestionRequest(
+        ChunkId: "chunk_bellevue_social",
+        Source: "social_feed",
+        Jurisdiction: "Seattle Metroplex",
+        District: "Bellevue",
+        TopicTags: "social,corp",
+        CampaignScope: "downtime",
+        PackProfileLinkage: "pack_bellevue",
+        Content: "Corporate gala activity remains elevated in Bellevue."));
+
+    var loreResult = lore.Search(new LoreSearchRequest(
+        District: "Redmond",
+        TopicTag: "matrix",
+        CampaignScope: "legwork",
+        MaxItems: 2));
+    Assert(loreResult.Chunks.Count == 1, "lore search should stay selective when filters are supplied");
+    Assert(loreResult.Chunks[0].ChunkId == "chunk_redmond_matrix", "lore search should rank the most relevant chunk first");
+
+    lore.Upsert("session_demo", new PersonaMemoryCard(
+        PersonaId: "fixer_alpha",
+        StaticCard: "Dockside fixer with a heavy comms footprint.",
+        RelationshipState: "Trusted contact.",
+        EpisodicMemory: "Helped the crew at dockside scene_01.",
+        HiddenPlotMemory: "Tracking a matrix leak near Tacoma.",
+        UpdatedAtUtc: DateTimeOffset.UtcNow));
+    lore.Upsert("session_demo", new PersonaMemoryCard(
+        PersonaId: "exec_beta",
+        StaticCard: "Bellevue corporate liaison.",
+        RelationshipState: "Cold and transactional.",
+        EpisodicMemory: "Met the team at a Bellevue gala.",
+        HiddenPlotMemory: "Protecting a board seat.",
+        UpdatedAtUtc: DateTimeOffset.UtcNow.AddMinutes(-10)));
+
+    var personaResult = lore.Search("session_demo", new PersonaMemoryQuery(
+        SessionId: "session_demo",
+        SceneId: "dockside scene_01",
+        TopK: 1));
+    Assert(personaResult.Retrieved == 1, "persona retrieval should honor top-k selection");
+    Assert(personaResult.Cards[0].PersonaId == "fixer_alpha", "persona retrieval should rank scene-relevant memory first");
 }
 
 async Task VerifyCreativeWorkflowAsync()
