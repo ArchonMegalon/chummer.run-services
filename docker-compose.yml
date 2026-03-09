@@ -161,17 +161,16 @@ services:
   chummer-run-cloudflared:
     image: cloudflare/cloudflared:latest
     container_name: chummer-run-cloudflared
-    depends_on:
-      - chummer-portal
     profiles: ["portal"]
     restart: unless-stopped
-    env_file:
-      - cloudflared.env
-    entrypoint:
-      - /bin/sh
-      - -lc
+    networks:
+      - chummer-run-origin
     command:
-      - exec cloudflared tunnel --no-autoupdate run --token "$$CHUMMER_RUN_CF_TUNNEL_TOKEN"
+      - tunnel
+      - --no-autoupdate
+      - run
+      - --token
+      - "${CHUMMER_RUN_CF_TUNNEL_TOKEN:?set CHUMMER_RUN_CF_TUNNEL_TOKEN in an ignored .env file}"
   chummer-tests:
     image: chummer-tests:local
     build:
@@ -224,3 +223,8 @@ services:
 
 volumes:
   chummer-state:
+
+networks:
+  chummer-run-origin:
+    external: true
+    name: "${CHUMMER_RUN_TUNNEL_NETWORK:-chummer5a_default}"
