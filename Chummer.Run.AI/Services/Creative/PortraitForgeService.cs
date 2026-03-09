@@ -1,4 +1,4 @@
-using Chummer.Run.Contracts.AI;
+using Chummer.Run.Contracts.Media;
 using Chummer.Run.AI.Services.Assets;
 using System.Collections.Concurrent;
 using System.Net;

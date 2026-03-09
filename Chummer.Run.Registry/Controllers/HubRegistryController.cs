@@ -91,6 +91,50 @@ public sealed class HubRegistryController : ControllerBase
         return CreatedAtAction(nameof(GetArtifact), new { id = created.Id }, created);
     }
 
+    [HttpPost("runtime-bundles/issue")]
+    [ProducesResponseType<RuntimeBundleIssueResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public ActionResult<RuntimeBundleIssueResponse> IssueRuntimeBundle([FromBody] RuntimeBundleIssueRequest? request)
+    {
+        if (request is null)
+        {
+            return BadRequest("Runtime bundle payload is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.SessionId))
+        {
+            return BadRequest("SessionId is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.SceneId))
+        {
+            return BadRequest("SceneId is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.SourceBundleVersion))
+        {
+            return BadRequest("SourceBundleVersion is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.ProjectionFingerprint))
+        {
+            return BadRequest("ProjectionFingerprint is required.");
+        }
+
+        if (request.ProjectionVersion < 0)
+        {
+            return BadRequest("ProjectionVersion must be zero or greater.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.CollaborationMode))
+        {
+            return BadRequest("CollaborationMode is required.");
+        }
+
+        var issued = _artifactStore.IssueRuntimeBundle(request);
+        return CreatedAtAction(nameof(GetRuntimeBundleArtifact), new { artifactId = issued.Artifact.Id }, issued);
+    }
+
     [HttpGet("artifacts/{id}")]
     [ProducesResponseType<HubArtifactMetadata>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -108,6 +152,71 @@ public sealed class HubRegistryController : ControllerBase
         }
 
         return Ok(artifact);
+    }
+
+    [HttpGet("runtime-bundles/{artifactId}")]
+    [ProducesResponseType<RuntimeBundleArtifactProjection>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public ActionResult<RuntimeBundleArtifactProjection> GetRuntimeBundleArtifact([FromRoute] string artifactId)
+    {
+        if (string.IsNullOrWhiteSpace(artifactId))
+        {
+            return BadRequest("artifactId is required.");
+        }
+
+        var artifact = _artifactStore.GetRuntimeBundleArtifact(artifactId);
+        if (artifact is null)
+        {
+            return NotFound();
+        }
+
+        return Ok(artifact);
+    }
+
+    [HttpGet("runtime-bundles/heads/{sessionId}/{sceneId}")]
+    [ProducesResponseType<RuntimeBundleHeadListResponse>(StatusCodes.Status200OK)]
+    public ActionResult<RuntimeBundleHeadListResponse> GetRuntimeBundleHeads(
+        [FromRoute] string sessionId,
+        [FromRoute] string sceneId)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId))
+        {
+            return BadRequest("sessionId is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(sceneId))
+        {
+            return BadRequest("sceneId is required.");
+        }
+
+        return Ok(_artifactStore.GetRuntimeBundleHeads(sessionId, sceneId));
+    }
+
+    [HttpGet("runtime-bundles/heads/{sessionId}/{sceneId}/{head}")]
+    [ProducesResponseType<RuntimeBundleHeadProjection>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public ActionResult<RuntimeBundleHeadProjection> GetRuntimeBundleHead(
+        [FromRoute] string sessionId,
+        [FromRoute] string sceneId,
+        [FromRoute] RuntimeBundleHeadKind head)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId))
+        {
+            return BadRequest("sessionId is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(sceneId))
+        {
+            return BadRequest("sceneId is required.");
+        }
+
+        var projection = _artifactStore.GetRuntimeBundleHead(sessionId, sceneId, head);
+        if (projection is null)
+        {
+            return NotFound();
+        }
+
+        return Ok(projection);
     }
 
     [HttpGet("{id}/preview")]

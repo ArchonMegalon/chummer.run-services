@@ -12,6 +12,13 @@ public enum HubArtifactKind
     RuntimeBundle
 }
 
+public enum RuntimeBundleHeadKind
+{
+    Session,
+    Mobile,
+    Offline
+}
+
 public enum HubArtifactState
 {
     Active,
@@ -111,3 +118,68 @@ public sealed record HubReviewResponse(
     string ArtifactId,
     double AverageScore,
     int ReviewCount);
+
+public sealed record RuntimeBundleIssueRequest(
+    [property: Required(AllowEmptyStrings = false), StringLength(128)] string SessionId,
+    [property: Required(AllowEmptyStrings = false), StringLength(128)] string SceneId,
+    RuntimeBundleHeadKind Head,
+    [property: Required(AllowEmptyStrings = false), StringLength(128)] string SourceBundleVersion,
+    [property: Required(AllowEmptyStrings = false), StringLength(128)] string ProjectionFingerprint,
+    int ProjectionVersion,
+    bool Ready,
+    bool OfflineCapable,
+    [property: Required(AllowEmptyStrings = false), StringLength(64)] string CollaborationMode,
+    IReadOnlyList<string> InvalidationSignals,
+    IReadOnlyList<string> IncludedEventTypes,
+    IReadOnlyList<string> SupportedExchangeFormats,
+    string? RequestedBy = null,
+    string? Owner = null,
+    string? Summary = null);
+
+public sealed record RuntimeBundleArtifactProjection(
+    string ArtifactId,
+    string BundleFamilyId,
+    string SessionId,
+    string SceneId,
+    RuntimeBundleHeadKind Head,
+    string SourceBundleVersion,
+    string ProjectionFingerprint,
+    int ProjectionVersion,
+    bool Ready,
+    bool OfflineCapable,
+    string CollaborationMode,
+    IReadOnlyList<string> InvalidationSignals,
+    IReadOnlyList<string> IncludedEventTypes,
+    IReadOnlyList<string> SupportedExchangeFormats,
+    string? RequestedBy,
+    DateTimeOffset IssuedAtUtc,
+    string? PreviousArtifactId);
+
+public sealed record RuntimeBundleHeadProjection(
+    string BundleFamilyId,
+    string SessionId,
+    string SceneId,
+    RuntimeBundleHeadKind Head,
+    string CurrentArtifactId,
+    string CurrentVersion,
+    string SourceBundleVersion,
+    string ProjectionFingerprint,
+    int ProjectionVersion,
+    bool Ready,
+    bool OfflineCapable,
+    string CollaborationMode,
+    IReadOnlyList<string> SupportedExchangeFormats,
+    DateTimeOffset IssuedAtUtc,
+    string? PreviousArtifactId);
+
+public sealed record RuntimeBundleIssueResponse(
+    HubArtifactMetadata Artifact,
+    RuntimeBundleArtifactProjection Projection,
+    RuntimeBundleHeadProjection Head,
+    bool CreatedNewArtifact);
+
+public sealed record RuntimeBundleHeadListResponse(
+    string BundleFamilyId,
+    string SessionId,
+    string SceneId,
+    IReadOnlyList<RuntimeBundleHeadProjection> Heads);

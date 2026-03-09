@@ -6,13 +6,17 @@ namespace Chummer.Run.Registry.Services;
 public interface IHubArtifactStore
 {
     HubArtifactMetadata UpsertArtifact(HubArtifactCreateRequest request);
+    RuntimeBundleIssueResponse IssueRuntimeBundle(RuntimeBundleIssueRequest request);
     HubArtifactMetadata? GetArtifact(string id);
+    RuntimeBundleArtifactProjection? GetRuntimeBundleArtifact(string artifactId);
     IReadOnlyList<HubArtifactMetadata> Search(string? query, HubArtifactKind? kind, HubArtifactState? state, int page, int pageSize);
     int SearchCount(string? query, HubArtifactKind? kind, HubArtifactState? state);
     RegistryProjectionResponse? GetProjection(string id);
     IReadOnlyList<RegistryProjectionResponse> SearchProjections(string? query, HubArtifactKind? kind, HubArtifactState? state, int page, int pageSize);
     int SearchProjectionCount(string? query, HubArtifactKind? kind, HubArtifactState? state);
     HubArtifactInstallProjection? GetInstallProjection(string id);
+    RuntimeBundleHeadProjection? GetRuntimeBundleHead(string sessionId, string sceneId, RuntimeBundleHeadKind head);
+    RuntimeBundleHeadListResponse GetRuntimeBundleHeads(string sessionId, string sceneId);
     HubArtifactStateResponse ChangeState(string id, HubArtifactStateChangeRequest request);
     IReadOnlyList<HubArtifactMetadata> ListByState(HubArtifactState state);
     HubArtifactDeleteAttemptResponse AttemptDelete(string id);
@@ -43,37 +47,185 @@ public sealed class HubArtifactStore : IHubArtifactStore
         public List<double> ReviewScores { get; } = new();
     }
 
+    private sealed class RuntimeBundleArtifactInternal
+    {
+        public required string ArtifactId { get; init; }
+        public required string BundleFamilyId { get; init; }
+        public required string SessionId { get; init; }
+        public required string SceneId { get; init; }
+        public required RuntimeBundleHeadKind Head { get; init; }
+        public required string SourceBundleVersion { get; init; }
+        public required string ProjectionFingerprint { get; init; }
+        public required int ProjectionVersion { get; init; }
+        public required bool Ready { get; init; }
+        public required bool OfflineCapable { get; init; }
+        public required string CollaborationMode { get; init; }
+        public required string[] InvalidationSignals { get; init; }
+        public required string[] IncludedEventTypes { get; init; }
+        public required string[] SupportedExchangeFormats { get; init; }
+        public string? RequestedBy { get; init; }
+        public required DateTimeOffset IssuedAtUtc { get; init; }
+        public string? PreviousArtifactId { get; set; }
+    }
+
+    private sealed class RuntimeBundleHeadInternal
+    {
+        public required string BundleFamilyId { get; init; }
+        public required string SessionId { get; init; }
+        public required string SceneId { get; init; }
+        public required RuntimeBundleHeadKind Head { get; init; }
+        public required string CurrentArtifactId { get; set; }
+        public required string CurrentVersion { get; set; }
+        public required string SourceBundleVersion { get; set; }
+        public required string ProjectionFingerprint { get; set; }
+        public required int ProjectionVersion { get; set; }
+        public required bool Ready { get; set; }
+        public required bool OfflineCapable { get; set; }
+        public required string CollaborationMode { get; set; }
+        public required string[] SupportedExchangeFormats { get; set; }
+        public required DateTimeOffset IssuedAtUtc { get; set; }
+        public string? PreviousArtifactId { get; set; }
+    }
+
     private readonly ConcurrentDictionary<string, HubArtifactInternal> _artifacts = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, RuntimeBundleArtifactInternal> _runtimeBundleArtifacts = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, RuntimeBundleHeadInternal> _runtimeBundleHeads = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _sync = new();
 
     public HubArtifactMetadata UpsertArtifact(HubArtifactCreateRequest request)
     {
-        var id = $"artifact_{Guid.NewGuid():N}";
-        var now = DateTimeOffset.UtcNow;
-
-        var metadata = new HubArtifactInternal
-        {
-            Id = id,
-            Name = request.Name,
-            Kind = request.Kind,
-            Version = request.Version,
-            State = HubArtifactState.Active,
-            Owner = request.Owner,
-            Summary = request.Summary,
-            RuntimeFingerprint = request.RuntimeFingerprint,
-            StateReason = request.StateReason,
-            CreatedAtUtc = now,
-            UpdatedAtUtc = now,
-            LifecycleChangedAtUtc = null,
-            LastInstalledAtUtc = DateTimeOffset.MinValue
-        };
-        _artifacts[id] = metadata;
+        var metadata = CreateArtifact(
+            request.Name,
+            request.Kind,
+            request.Version,
+            request.Owner,
+            request.Summary,
+            request.RuntimeFingerprint,
+            request.StateReason);
+        _artifacts[metadata.Id] = metadata;
         return ToMetadata(metadata);
+    }
+
+    public RuntimeBundleIssueResponse IssueRuntimeBundle(RuntimeBundleIssueRequest request)
+    {
+        var sessionId = request.SessionId.Trim();
+        var sceneId = request.SceneId.Trim();
+        var sourceBundleVersion = request.SourceBundleVersion.Trim();
+        var projectionFingerprint = request.ProjectionFingerprint.Trim();
+        var collaborationMode = request.CollaborationMode.Trim();
+        var bundleFamilyId = ComposeRuntimeBundleFamilyId(sessionId, sceneId);
+        var headKey = ComposeRuntimeBundleHeadKey(bundleFamilyId, request.Head);
+
+        lock (_sync)
+        {
+            if (_runtimeBundleHeads.TryGetValue(headKey, out var existingHead)
+                && string.Equals(existingHead.SourceBundleVersion, sourceBundleVersion, StringComparison.Ordinal)
+                && string.Equals(existingHead.ProjectionFingerprint, projectionFingerprint, StringComparison.Ordinal)
+                && existingHead.ProjectionVersion == request.ProjectionVersion
+                && existingHead.Ready == request.Ready
+                && existingHead.OfflineCapable == request.OfflineCapable
+                && string.Equals(existingHead.CollaborationMode, collaborationMode, StringComparison.Ordinal))
+            {
+                var existingMetadata = _artifacts[existingHead.CurrentArtifactId];
+                var existingProjection = _runtimeBundleArtifacts[existingHead.CurrentArtifactId];
+                return new RuntimeBundleIssueResponse(
+                    Artifact: ToMetadata(existingMetadata),
+                    Projection: ToRuntimeBundleArtifactProjection(existingProjection),
+                    Head: ToRuntimeBundleHeadProjection(existingHead),
+                    CreatedNewArtifact: false);
+            }
+
+            string? previousArtifactId = null;
+            if (_runtimeBundleHeads.TryGetValue(headKey, out var currentHead))
+            {
+                previousArtifactId = currentHead.CurrentArtifactId;
+            }
+
+            var version = ComposeRuntimeBundleArtifactVersion(sourceBundleVersion, request.Head);
+            var name = $"{sessionId}/{sceneId} {request.Head} runtime bundle";
+            var summary = string.IsNullOrWhiteSpace(request.Summary)
+                ? $"Immutable {request.Head.ToString().ToLowerInvariant()} runtime bundle for session '{sessionId}' scene '{sceneId}'."
+                : request.Summary.Trim();
+
+            var artifact = CreateArtifact(
+                name,
+                HubArtifactKind.RuntimeBundle,
+                version,
+                request.Owner,
+                summary,
+                projectionFingerprint,
+                stateReason: null);
+            _artifacts[artifact.Id] = artifact;
+
+            var projection = new RuntimeBundleArtifactInternal
+            {
+                ArtifactId = artifact.Id,
+                BundleFamilyId = bundleFamilyId,
+                SessionId = sessionId,
+                SceneId = sceneId,
+                Head = request.Head,
+                SourceBundleVersion = sourceBundleVersion,
+                ProjectionFingerprint = projectionFingerprint,
+                ProjectionVersion = request.ProjectionVersion,
+                Ready = request.Ready,
+                OfflineCapable = request.OfflineCapable,
+                CollaborationMode = collaborationMode,
+                InvalidationSignals = NormalizeList(request.InvalidationSignals),
+                IncludedEventTypes = NormalizeList(request.IncludedEventTypes),
+                SupportedExchangeFormats = NormalizeList(request.SupportedExchangeFormats),
+                RequestedBy = NormalizeOptional(request.RequestedBy),
+                IssuedAtUtc = artifact.CreatedAtUtc,
+                PreviousArtifactId = previousArtifactId
+            };
+            _runtimeBundleArtifacts[artifact.Id] = projection;
+
+            if (previousArtifactId is not null && _artifacts.TryGetValue(previousArtifactId, out var previousArtifact))
+            {
+                previousArtifact.State = HubArtifactState.Superseded;
+                previousArtifact.StateReason = $"Superseded by {artifact.Id} for {request.Head} head issuance.";
+                previousArtifact.SupersededByArtifactId = artifact.Id;
+                previousArtifact.UpdatedAtUtc = artifact.CreatedAtUtc;
+                previousArtifact.LifecycleChangedAtUtc = artifact.CreatedAtUtc;
+            }
+
+            var nextHead = new RuntimeBundleHeadInternal
+            {
+                BundleFamilyId = bundleFamilyId,
+                SessionId = sessionId,
+                SceneId = sceneId,
+                Head = request.Head,
+                CurrentArtifactId = artifact.Id,
+                CurrentVersion = version,
+                SourceBundleVersion = sourceBundleVersion,
+                ProjectionFingerprint = projectionFingerprint,
+                ProjectionVersion = request.ProjectionVersion,
+                Ready = request.Ready,
+                OfflineCapable = request.OfflineCapable,
+                CollaborationMode = collaborationMode,
+                SupportedExchangeFormats = projection.SupportedExchangeFormats,
+                IssuedAtUtc = projection.IssuedAtUtc,
+                PreviousArtifactId = previousArtifactId
+            };
+            _runtimeBundleHeads[headKey] = nextHead;
+
+            return new RuntimeBundleIssueResponse(
+                Artifact: ToMetadata(artifact),
+                Projection: ToRuntimeBundleArtifactProjection(projection),
+                Head: ToRuntimeBundleHeadProjection(nextHead),
+                CreatedNewArtifact: true);
+        }
     }
 
     public HubArtifactMetadata? GetArtifact(string id)
     {
         return _artifacts.TryGetValue(id, out var metadata) ? ToMetadata(metadata) : null;
+    }
+
+    public RuntimeBundleArtifactProjection? GetRuntimeBundleArtifact(string artifactId)
+    {
+        return _runtimeBundleArtifacts.TryGetValue(artifactId, out var artifact)
+            ? ToRuntimeBundleArtifactProjection(artifact)
+            : null;
     }
 
     public IReadOnlyList<HubArtifactMetadata> Search(string? query, HubArtifactKind? kind, HubArtifactState? state, int page, int pageSize) =>
@@ -104,6 +256,33 @@ public sealed class HubArtifactStore : IHubArtifactStore
     public HubArtifactInstallProjection? GetInstallProjection(string id)
     {
         return _artifacts.TryGetValue(id, out var entry) ? ToInstallProjection(entry) : null;
+    }
+
+    public RuntimeBundleHeadProjection? GetRuntimeBundleHead(string sessionId, string sceneId, RuntimeBundleHeadKind head)
+    {
+        var familyId = ComposeRuntimeBundleFamilyId(sessionId.Trim(), sceneId.Trim());
+        var key = ComposeRuntimeBundleHeadKey(familyId, head);
+        return _runtimeBundleHeads.TryGetValue(key, out var runtimeHead)
+            ? ToRuntimeBundleHeadProjection(runtimeHead)
+            : null;
+    }
+
+    public RuntimeBundleHeadListResponse GetRuntimeBundleHeads(string sessionId, string sceneId)
+    {
+        var normalizedSessionId = sessionId.Trim();
+        var normalizedSceneId = sceneId.Trim();
+        var familyId = ComposeRuntimeBundleFamilyId(normalizedSessionId, normalizedSceneId);
+        var heads = _runtimeBundleHeads.Values
+            .Where(head => string.Equals(head.BundleFamilyId, familyId, StringComparison.Ordinal))
+            .OrderBy(head => head.Head)
+            .Select(ToRuntimeBundleHeadProjection)
+            .ToList();
+
+        return new RuntimeBundleHeadListResponse(
+            BundleFamilyId: familyId,
+            SessionId: normalizedSessionId,
+            SceneId: normalizedSceneId,
+            Heads: heads);
     }
 
     public HubArtifactStateResponse ChangeState(string id, HubArtifactStateChangeRequest request)
@@ -288,6 +467,26 @@ public sealed class HubArtifactStore : IHubArtifactStore
 
     private static string NormalizeQuery(string? query) => (query ?? string.Empty).Trim();
 
+    private static string? NormalizeOptional(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static string[] NormalizeList(IReadOnlyList<string> values) =>
+        values
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Select(value => value.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(value => value, StringComparer.Ordinal)
+            .ToArray();
+
+    private static string ComposeRuntimeBundleFamilyId(string sessionId, string sceneId) =>
+        $"runtime-family:{sessionId}:{sceneId}";
+
+    private static string ComposeRuntimeBundleHeadKey(string bundleFamilyId, RuntimeBundleHeadKind head) =>
+        $"{bundleFamilyId}::{head}";
+
+    private static string ComposeRuntimeBundleArtifactVersion(string sourceBundleVersion, RuntimeBundleHeadKind head) =>
+        $"{sourceBundleVersion}-{head.ToString().ToLowerInvariant()}";
+
     private static bool AcceptingNewInstalls(HubArtifactInternal artifact) =>
         artifact.State == HubArtifactState.Active;
 
@@ -340,6 +539,44 @@ public sealed class HubArtifactStore : IHubArtifactStore
             LifecycleChangedAtUtc: internalState.LifecycleChangedAtUtc);
     }
 
+    private RuntimeBundleArtifactProjection ToRuntimeBundleArtifactProjection(RuntimeBundleArtifactInternal internalState) =>
+        new(
+            ArtifactId: internalState.ArtifactId,
+            BundleFamilyId: internalState.BundleFamilyId,
+            SessionId: internalState.SessionId,
+            SceneId: internalState.SceneId,
+            Head: internalState.Head,
+            SourceBundleVersion: internalState.SourceBundleVersion,
+            ProjectionFingerprint: internalState.ProjectionFingerprint,
+            ProjectionVersion: internalState.ProjectionVersion,
+            Ready: internalState.Ready,
+            OfflineCapable: internalState.OfflineCapable,
+            CollaborationMode: internalState.CollaborationMode,
+            InvalidationSignals: internalState.InvalidationSignals,
+            IncludedEventTypes: internalState.IncludedEventTypes,
+            SupportedExchangeFormats: internalState.SupportedExchangeFormats,
+            RequestedBy: internalState.RequestedBy,
+            IssuedAtUtc: internalState.IssuedAtUtc,
+            PreviousArtifactId: internalState.PreviousArtifactId);
+
+    private RuntimeBundleHeadProjection ToRuntimeBundleHeadProjection(RuntimeBundleHeadInternal internalState) =>
+        new(
+            BundleFamilyId: internalState.BundleFamilyId,
+            SessionId: internalState.SessionId,
+            SceneId: internalState.SceneId,
+            Head: internalState.Head,
+            CurrentArtifactId: internalState.CurrentArtifactId,
+            CurrentVersion: internalState.CurrentVersion,
+            SourceBundleVersion: internalState.SourceBundleVersion,
+            ProjectionFingerprint: internalState.ProjectionFingerprint,
+            ProjectionVersion: internalState.ProjectionVersion,
+            Ready: internalState.Ready,
+            OfflineCapable: internalState.OfflineCapable,
+            CollaborationMode: internalState.CollaborationMode,
+            SupportedExchangeFormats: internalState.SupportedExchangeFormats,
+            IssuedAtUtc: internalState.IssuedAtUtc,
+            PreviousArtifactId: internalState.PreviousArtifactId);
+
     private RegistryProjectionResponse ToProjection(HubArtifactInternal internalState) =>
         new(
             Id: internalState.Id,
@@ -373,4 +610,34 @@ public sealed class HubArtifactStore : IHubArtifactStore
             HasInstallReferences: internalState.InstallCount > 0,
             HasRuntimeReferences: internalState.ActiveRuntimeRefCount > 0,
             LastInstalledAtUtc: internalState.LastInstalledAtUtc);
+
+    private static HubArtifactInternal CreateArtifact(
+        string name,
+        HubArtifactKind kind,
+        string version,
+        string? owner,
+        string? summary,
+        string? runtimeFingerprint,
+        string? stateReason)
+    {
+        var id = $"artifact_{Guid.NewGuid():N}";
+        var now = DateTimeOffset.UtcNow;
+
+        return new HubArtifactInternal
+        {
+            Id = id,
+            Name = name,
+            Kind = kind,
+            Version = version,
+            State = HubArtifactState.Active,
+            Owner = owner,
+            Summary = summary,
+            RuntimeFingerprint = runtimeFingerprint,
+            StateReason = stateReason,
+            CreatedAtUtc = now,
+            UpdatedAtUtc = now,
+            LifecycleChangedAtUtc = null,
+            LastInstalledAtUtc = DateTimeOffset.MinValue
+        };
+    }
 }

@@ -1,4 +1,4 @@
-using Chummer.Run.Contracts.AI;
+using Chummer.Run.Contracts.Transcription;
 
 namespace Chummer.Run.AI.Services.Transcription;
 

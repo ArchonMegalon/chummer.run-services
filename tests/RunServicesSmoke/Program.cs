@@ -3,6 +3,7 @@ using Chummer.Run.AI.Services.Creative;
 using Chummer.Run.AI.Services.Gateway;
 using Chummer.Run.AI.Services.Lore;
 using Chummer.Run.AI.Services.Newspaper;
+using Chummer.Run.AI.Services.Ops;
 using Chummer.Run.AI.Services.Session;
 using Chummer.Run.AI.Services.Spider;
 using Chummer.Run.AI.Controllers;
@@ -11,6 +12,7 @@ using Chummer.Run.Api.Services;
 using Chummer.Run.Contracts.AI;
 using Chummer.Run.Contracts.AI.Newspaper;
 using Chummer.Run.Contracts.Identity;
+using Chummer.Run.Contracts.Ops;
 using Chummer.Run.Contracts.Publication;
 using Chummer.Run.Contracts.Registry;
 using Chummer.Run.Identity.Services;
@@ -29,6 +31,26 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using AssetApprovalState = Chummer.Run.Contracts.Media.AssetApprovalState;
+using AssetLifecycleMutationRequest = Chummer.Run.Contracts.Media.AssetLifecycleMutationRequest;
+using AssetLifecyclePolicy = Chummer.Run.Contracts.Media.AssetLifecyclePolicy;
+using AssetRetentionState = Chummer.Run.Contracts.Media.AssetRetentionState;
+using AssetStorageClass = Chummer.Run.Contracts.Media.AssetStorageClass;
+using MediaRenderJobState = Chummer.Run.Contracts.Media.MediaRenderJobState;
+using MediaRenderJobStatus = Chummer.Run.Contracts.Media.MediaRenderJobStatus;
+using NewsBriefDeliveryRequest = Chummer.Run.Contracts.Media.NewsBriefDeliveryRequest;
+using NewsItem = Chummer.Run.Contracts.Media.NewsItem;
+using NewsBriefRequest = Chummer.Run.Contracts.Media.NewsBriefRequest;
+using NpcVideoMessagePublishRequest = Chummer.Run.Contracts.Media.NpcVideoMessagePublishRequest;
+using NpcVideoMessageRequest = Chummer.Run.Contracts.Media.NpcVideoMessageRequest;
+using PacketArtifactRole = Chummer.Run.Contracts.Media.PacketArtifactRole;
+using PacketAttachmentBatchRequest = Chummer.Run.Contracts.Media.PacketAttachmentBatchRequest;
+using PacketAttachmentRequest = Chummer.Run.Contracts.Media.PacketAttachmentRequest;
+using PacketAttachmentTargetKind = Chummer.Run.Contracts.Media.PacketAttachmentTargetKind;
+using PacketFactoryRequest = Chummer.Run.Contracts.Media.PacketFactoryRequest;
+using PortraitApprovalRequest = Chummer.Run.Contracts.Media.PortraitApprovalRequest;
+using PortraitForgeRequest = Chummer.Run.Contracts.Media.PortraitForgeRequest;
+using RouteCinemaRequest = Chummer.Run.Contracts.Media.RouteCinemaRequest;
 using RegistryHubInstallEvent = Chummer.Run.Contracts.Registry.HubInstallEvent;
 using RegistryHubReviewRequest = Chummer.Run.Contracts.Registry.HubReviewRequest;
 
@@ -42,6 +64,7 @@ await VerifyNewspaperGatewayRoutingAsync();
 await VerifySessionWorkflowAsync();
 VerifySpiderWorkflow();
 VerifyLoreAndPersonaWorkflow();
+await VerifyGmOpsBoardWorkflowAsync();
 await VerifyCreativeWorkflowAsync();
 
 Console.WriteLine("run-services in-process smoke passed");
@@ -274,6 +297,66 @@ void VerifyRegistryWorkflow()
         Assert(!installProjection.AcceptingNewInstalls, "superseded artifacts should stop accepting new installs");
         Assert(installProjection.ImmutableRetentionRequired, "install projections should expose immutable retention invariants");
     }
+
+    var issuedSession = registry.IssueRuntimeBundle(new RuntimeBundleIssueRequest(
+        SessionId: "session_registry",
+        SceneId: "scene_issuance",
+        Head: RuntimeBundleHeadKind.Session,
+        SourceBundleVersion: "bundle-4-feedbeef",
+        ProjectionFingerprint: "feedbeef00112233",
+        ProjectionVersion: 4,
+        Ready: true,
+        OfflineCapable: true,
+        CollaborationMode: "local-first",
+        InvalidationSignals: new[] { "event-stream:session_registry:scene_issuance", "projection-version:4" },
+        IncludedEventTypes: new[] { "objective.unresolved", "heat.alert" },
+        SupportedExchangeFormats: new[] { "session-ledger.v1", "foundry-vtt.scene-ledger.v1" },
+        RequestedBy: "ops.registry",
+        Owner: "hub.registry",
+        Summary: "Session issuance smoke"));
+    Assert(issuedSession.CreatedNewArtifact, "runtime-bundle issuance should create an immutable artifact on first issue");
+
+    var issuedOffline = registry.IssueRuntimeBundle(new RuntimeBundleIssueRequest(
+        SessionId: "session_registry",
+        SceneId: "scene_issuance",
+        Head: RuntimeBundleHeadKind.Offline,
+        SourceBundleVersion: "bundle-4-feedbeef",
+        ProjectionFingerprint: "feedbeef00112233",
+        ProjectionVersion: 4,
+        Ready: true,
+        OfflineCapable: true,
+        CollaborationMode: "local-first",
+        InvalidationSignals: new[] { "event-stream:session_registry:scene_issuance", "projection-version:4" },
+        IncludedEventTypes: new[] { "objective.unresolved", "heat.alert" },
+        SupportedExchangeFormats: new[] { "session-ledger.v1", "offline-snapshot.v1" },
+        RequestedBy: "ops.registry",
+        Owner: "hub.registry",
+        Summary: "Offline issuance smoke"));
+    Assert(issuedOffline.Head.Head == RuntimeBundleHeadKind.Offline, "runtime-bundle issuance should support offline heads");
+
+    var reissuedSession = registry.IssueRuntimeBundle(new RuntimeBundleIssueRequest(
+        SessionId: "session_registry",
+        SceneId: "scene_issuance",
+        Head: RuntimeBundleHeadKind.Session,
+        SourceBundleVersion: "bundle-5-cafed00d",
+        ProjectionFingerprint: "cafed00d44556677",
+        ProjectionVersion: 5,
+        Ready: true,
+        OfflineCapable: true,
+        CollaborationMode: "local-first",
+        InvalidationSignals: new[] { "event-stream:session_registry:scene_issuance", "projection-version:5" },
+        IncludedEventTypes: new[] { "objective.unresolved", "heat.alert", "relationship.shift" },
+        SupportedExchangeFormats: new[] { "session-ledger.v1", "foundry-vtt.scene-ledger.v1" },
+        RequestedBy: "ops.registry",
+        Owner: "hub.registry",
+        Summary: "Session issuance smoke v5"));
+    Assert(reissuedSession.Projection.PreviousArtifactId == issuedSession.Artifact.Id, "runtime-bundle issuance should preserve prior artifact lineage");
+    Assert(registry.GetArtifact(issuedSession.Artifact.Id)?.State == HubArtifactState.Superseded, "reissued runtime-bundle heads should supersede the previous artifact");
+
+    var heads = registry.GetRuntimeBundleHeads("session_registry", "scene_issuance");
+    Assert(heads.Heads.Count == 2, "runtime-bundle head listings should expose all issued heads for a family");
+    Assert(heads.Heads.Any(head => head.Head == RuntimeBundleHeadKind.Session && head.CurrentArtifactId == reissuedSession.Artifact.Id), "head listings should surface the latest session head artifact");
+    Assert(heads.Heads.Any(head => head.Head == RuntimeBundleHeadKind.Offline && head.CurrentArtifactId == issuedOffline.Artifact.Id), "head listings should preserve the offline head artifact");
 }
 
 void VerifyRegistryControllerHardening()
@@ -326,6 +409,39 @@ void VerifyRegistryControllerHardening()
     Assert(installProjectionPayload?.HasInstallReferences == true, "install projection endpoint should preserve install references");
     Assert(installProjectionPayload?.HasRuntimeReferences == true, "install projection endpoint should preserve runtime references");
     Assert(installProjectionPayload?.AcceptingNewInstalls == false, "install projection endpoint should stop new installs after supersession");
+
+    var issued = controller.IssueRuntimeBundle(new RuntimeBundleIssueRequest(
+        SessionId: "session_controller",
+        SceneId: "scene_controller",
+        Head: RuntimeBundleHeadKind.Mobile,
+        SourceBundleVersion: "bundle-7-1234abcd",
+        ProjectionFingerprint: "1234abcd0000ffff",
+        ProjectionVersion: 7,
+        Ready: true,
+        OfflineCapable: true,
+        CollaborationMode: "local-first",
+        InvalidationSignals: new[] { "event-stream:session_controller:scene_controller", "projection-version:7" },
+        IncludedEventTypes: new[] { "objective.unresolved" },
+        SupportedExchangeFormats: new[] { "session-ledger.v1", "mobile-bootstrap.v1" },
+        RequestedBy: "ops.controller",
+        Owner: "hub.controller",
+        Summary: "Controller issuance smoke"));
+    var issuedResult = issued.Result as CreatedAtActionResult;
+    var issuedPayload = issuedResult?.Value as RuntimeBundleIssueResponse;
+    Assert(issuedPayload?.Artifact.Kind == HubArtifactKind.RuntimeBundle, "runtime-bundle controller issue should create a runtime-bundle artifact");
+    Assert(issuedPayload?.Head.Head == RuntimeBundleHeadKind.Mobile, "runtime-bundle controller issue should preserve the selected head");
+
+    var runtimeProjection = controller.GetRuntimeBundleArtifact(issuedPayload!.Artifact.Id).Result as OkObjectResult;
+    var runtimeProjectionPayload = runtimeProjection?.Value as RuntimeBundleArtifactProjection;
+    Assert(runtimeProjectionPayload?.ProjectionFingerprint == "1234abcd0000ffff", "runtime-bundle projection endpoint should preserve the session projection fingerprint");
+
+    var headProjection = controller.GetRuntimeBundleHead("session_controller", "scene_controller", RuntimeBundleHeadKind.Mobile).Result as OkObjectResult;
+    var headProjectionPayload = headProjection?.Value as RuntimeBundleHeadProjection;
+    Assert(headProjectionPayload?.CurrentArtifactId == issuedPayload.Artifact.Id, "runtime-bundle head endpoint should resolve the active head pointer");
+
+    var headList = controller.GetRuntimeBundleHeads("session_controller", "scene_controller").Result as OkObjectResult;
+    var headListPayload = headList?.Value as RuntimeBundleHeadListResponse;
+    Assert(headListPayload?.Heads.Count == 1, "runtime-bundle head list endpoint should enumerate issued heads");
 
     var badStateSearch = controller.SearchArtifacts(query: null, kind: null, state: "UnknownState", page: 1, pageSize: 10);
     var badStateResult = badStateSearch.Result as BadRequestObjectResult;
@@ -420,6 +536,124 @@ async Task VerifyAiGatewayWorkflowAsync()
     Assert(run.Passed, "prompt-lab runs should pass when all expected grounded signals are present");
     Assert(run.PassedCases == 1 && run.TotalCases == 1, "evaluation runs should report pass/fail counts");
     Assert(evaluations.TryGetRun(run.RunId)?.SuiteId == "suite_smoke", "evaluation runs should be queryable after execution");
+}
+
+async Task VerifyGmOpsBoardWorkflowAsync()
+{
+    var ledger = new SessionLedgerService();
+    await ledger.MergeEventsAsync(
+    [
+        new SessionEventEnvelope(
+            SessionId: "session_ops_smoke",
+            SceneId: "scene_smoke",
+            EventType: "objective.unresolved",
+            Payload: "Open question: who burned the safehouse?",
+            AtUtc: DateTimeOffset.UtcNow.AddMinutes(-6),
+            EventId: "evt_ops_smoke_01",
+            SceneRevision: "scene_smoke:r2",
+            IdempotencyKey: "objective:smoke"),
+        new SessionEventEnvelope(
+            SessionId: "session_ops_smoke",
+            SceneId: "scene_smoke",
+            EventType: "heat.alert",
+            Payload: "Lone Star scanners are triangulating comms traffic",
+            AtUtc: DateTimeOffset.UtcNow.AddMinutes(-3),
+            EventId: "evt_ops_smoke_02",
+            SceneRevision: "scene_smoke:r2",
+            IdempotencyKey: "heat:smoke")
+    ]);
+
+    var outbox = new DeliveryOutboxService();
+    var service = new GmOpsBoardService(ledger, outbox);
+    var controller = new GmOpsBoardController(service)
+    {
+        ControllerContext = new ControllerContext
+        {
+            HttpContext = new DefaultHttpContext()
+        }
+    };
+
+    var checklistCreate = controller.CreatePrepAsset(new GmPrepAssetCreateRequest(
+        CampaignId: "campaign_smoke",
+        SessionId: "session_ops_smoke",
+        SceneId: "scene_smoke",
+        Title: "Smoke checklist",
+        Kind: GmPrepAssetKind.Checklist,
+        Audience: GmPrepAssetAudience.GameMaster,
+        Summary: "Keep the team moving",
+        Body: "Prep checklist body",
+        Tags: ["ops", "prep"],
+        ChecklistItems:
+        [
+            new GmPrepChecklistItem("smoke-1", "Kill the exterior cameras"),
+            new GmPrepChecklistItem("smoke-2", "Confirm escape vehicle", true)
+        ],
+        SourceEventIds: ["evt_ops_smoke_01"],
+        CreatedBy: "gm.smoke",
+        RuntimeFingerprint: "ops-smoke"));
+    var checklistCreated = (checklistCreate.Result as CreatedAtActionResult)?.Value as GmPrepAssetRecord;
+    Assert(checklistCreated is not null, "ops-board create should return a prep-asset record");
+
+    var revealCreate = controller.CreatePrepAsset(new GmPrepAssetCreateRequest(
+        CampaignId: "campaign_smoke",
+        SessionId: "session_ops_smoke",
+        SceneId: "scene_smoke",
+        Title: "Smoke reveal",
+        Kind: GmPrepAssetKind.PlayerScreen,
+        Audience: GmPrepAssetAudience.Players,
+        Summary: "Blue patrol lights cut across the rain.",
+        Body: "Player-safe reveal body",
+        Tags: ["reveal", "players"],
+        SourceEventIds: ["evt_ops_smoke_02"],
+        CreatedBy: "gm.smoke",
+        RuntimeFingerprint: "ops-smoke"));
+    var revealCreated = (revealCreate.Result as CreatedAtActionResult)?.Value as GmPrepAssetRecord;
+    Assert(revealCreated is not null, "ops-board should create player reveal assets");
+
+    var projection = controller.GetProjection("session_ops_smoke", "scene_smoke", "scene_smoke:r2").Result as OkObjectResult;
+    var projectionPayload = projection?.Value as OpsBoardProjection;
+    Assert(projectionPayload?.RecentEvents.Count == 2, "ops-board projection should include recent session events");
+    Assert(projectionPayload?.UnresolvedItems.Count == 2, "ops-board projection should surface unresolved and heat items");
+    Assert(projectionPayload?.PrepAssets.Count == 2, "ops-board projection should include prep assets for the scene");
+
+    var checklistUpdate = controller.UpdateChecklist(
+        checklistCreated!.AssetId,
+        new GmPrepChecklistUpdateRequest(
+            UpdatedBy: "gm.smoke",
+            ChecklistItems:
+            [
+                new GmPrepChecklistItem("smoke-1", "Kill the exterior cameras", true),
+                new GmPrepChecklistItem("smoke-2", "Confirm escape vehicle", true)
+            ])).Result as OkObjectResult;
+    var checklistUpdatePayload = checklistUpdate?.Value as GmPrepAssetRecord;
+    Assert(checklistUpdatePayload?.Status == "completed", "ops-board checklist updates should advance checklist status");
+
+    var blockedReveal = controller.Reveal(
+        revealCreated!.AssetId,
+        new GmPrepAssetRevealRequest(
+            SessionId: "session_ops_smoke",
+            SceneId: "scene_smoke",
+            SceneRevision: "scene_smoke:r2",
+            RequestedBy: "gm.smoke",
+            ApprovalState: "pending")).Result as OkObjectResult;
+    var blockedRevealPayload = blockedReveal?.Value as GmPrepAssetRevealResult;
+    Assert(blockedRevealPayload?.Outcome == "approval-required", "player reveal delivery should remain approval aware");
+
+    var deliveredReveal = controller.Reveal(
+        revealCreated.AssetId,
+        new GmPrepAssetRevealRequest(
+            SessionId: "session_ops_smoke",
+            SceneId: "scene_smoke",
+            SceneRevision: "scene_smoke:r2",
+            RequestedBy: "gm.smoke",
+            ApprovalState: "approved")).Result as OkObjectResult;
+    var deliveredRevealPayload = deliveredReveal?.Value as GmPrepAssetRevealResult;
+    Assert(deliveredRevealPayload?.Outcome == "delivered", "approved player reveal assets should deliver through the outbox");
+    Assert(deliveredRevealPayload?.Message?.Card?.CardKind == "player-screen", "player-screen reveals should preserve their delivery card kind");
+
+    var list = controller.ListPrepAssets(campaignId: "campaign_smoke", sessionId: "session_ops_smoke", sceneId: "scene_smoke", kind: null).Result as OkObjectResult;
+    var listPayload = list?.Value as GmPrepAssetListResponse;
+    Assert(listPayload?.TotalCount == 2, "ops-board list endpoint should filter scene prep assets");
 }
 
 async Task VerifyNewspaperGatewayRoutingAsync()

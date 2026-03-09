@@ -1,4 +1,4 @@
-using Chummer.Run.Contracts.AI;
+using Chummer.Run.Contracts.Media;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;

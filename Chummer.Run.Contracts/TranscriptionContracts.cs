@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace Chummer.Run.Contracts.AI;
+namespace Chummer.Run.Contracts.Transcription;
 
 public sealed record TranscriptionRequest(
     [property: Required(AllowEmptyStrings = false), StringLength(2048)] string Source,

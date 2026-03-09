@@ -4,9 +4,11 @@ using Chummer.Run.AI.Services.Assets;
 using Chummer.Run.AI.Services.Creative;
 using Chummer.Run.AI.Services.Lore;
 using Chummer.Run.AI.Services.Session;
+using Chummer.Run.AI.Services.Ops;
 using Chummer.Run.AI.Services.Spider;
 using Chummer.Run.AI.Services.Transcription;
 using Chummer.Run.AI.Services.Newspaper;
+using CanonicalTranscriptionProvider = Chummer.Run.Contracts.Transcription.ITranscriptionProvider;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -57,6 +59,7 @@ builder.Services.AddSingleton<INpcMessageVideoService, NpcMessageVideoService>()
 builder.Services.AddSingleton<ISessionLedgerService, SessionLedgerService>();
 builder.Services.AddSingleton<ISessionMemoryService, SessionMemoryService>();
 builder.Services.AddSingleton<ISessionRuntimeBundleService, SessionRuntimeBundleService>();
+builder.Services.AddSingleton<IGmOpsBoardService, GmOpsBoardService>();
 builder.Services.AddSingleton<IFastSignalDetector, FastSignalDetector>();
 builder.Services.AddSingleton<ISpiderDeepIngestionService, SpiderDeepIngestionService>();
 builder.Services.AddSingleton<IDirectorPolicyEngine, DirectorPolicyEngine>();
@@ -70,7 +73,11 @@ builder.Services.AddSingleton<INewspaperValidationService, NewspaperValidationSe
 builder.Services.AddSingleton<INewspaperCompositionService, NewspaperCompositionService>();
 builder.Services.AddSingleton<INewspaperHtmlRenderer, NewspaperHtmlRenderer>();
 builder.Services.AddSingleton<INewspaperRenderService, NewspaperRenderService>();
-builder.Services.AddSingleton<ITranscriptionProvider, LocalTranscriptionProvider>();
+builder.Services.AddSingleton<CanonicalTranscriptionProvider, LocalTranscriptionProvider>();
+#pragma warning disable CS0618
+builder.Services.AddSingleton<Chummer.Run.Contracts.AI.ITranscriptionProvider>(sp =>
+    new LegacyTranscriptionProviderAdapter(sp.GetRequiredService<CanonicalTranscriptionProvider>()));
+#pragma warning restore CS0618
 
 builder.Services.AddHttpClient(GatewayProviderClientNames.BrowserAct, client =>
 {

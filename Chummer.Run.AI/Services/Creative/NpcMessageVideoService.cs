@@ -1,9 +1,11 @@
 using Chummer.Run.AI.Services.Assets;
 using Chummer.Run.AI.Services.Spider;
-using Chummer.Run.Contracts.AI;
+using Chummer.Run.Contracts.Media;
 using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
+using DeliveryOutboxCreateRequest = Chummer.Run.Contracts.AI.DeliveryOutboxCreateRequest;
+using DeliveryOutboxMessage = Chummer.Run.Contracts.AI.DeliveryOutboxMessage;
 
 namespace Chummer.Run.AI.Services.Creative;
 
