@@ -175,6 +175,38 @@ public sealed class CreativeAssetsController : ControllerBase
         return Ok(await _newsNetworkService.BuildNewsBriefAsync(request, cancellationToken));
     }
 
+    [HttpGet("news-network/brief/{briefId}")]
+    [ProducesResponseType<NewsBriefResult>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public ActionResult<NewsBriefResult> GetNewsBrief([FromRoute] string briefId)
+    {
+        var result = _newsNetworkService.Get(briefId);
+        return result is null ? NotFound() : Ok(result);
+    }
+
+    [HttpPost("news-network/brief/{briefId}/deliver")]
+    [ProducesResponseType<NewsBriefDeliveryResult>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<NewsBriefDeliveryResult>> DeliverNewsBrief(
+        [FromRoute] string briefId,
+        [FromBody] NewsBriefDeliveryRequest? request,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+        {
+            return BadRequest("News brief delivery request is required.");
+        }
+
+        var result = await _newsNetworkService.DeliverAsync(briefId, request, cancellationToken);
+        return result.Outcome switch
+        {
+            "missing" => NotFound(result),
+            "approval-required" => Conflict(result),
+            _ => Ok(result)
+        };
+    }
+
     [HttpPost("route-cinema")]
     [ProducesResponseType<RouteCinemaResult>(StatusCodes.Status200OK)]
     public async Task<ActionResult<RouteCinemaResult>> BuildRouteCinema(
@@ -215,5 +247,39 @@ public sealed class CreativeAssetsController : ControllerBase
         }
 
         return Ok(await _npcMessageVideoService.CreateAsync(request, cancellationToken));
+    }
+
+    [HttpGet("npc-message-video/{messageId}")]
+    [ProducesResponseType<NpcVideoMessageResult>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public ActionResult<NpcVideoMessageResult> GetNpcMessageVideo([FromRoute] string messageId)
+    {
+        var result = _npcMessageVideoService.Get(messageId);
+        return result is null ? NotFound() : Ok(result);
+    }
+
+    [HttpPost("npc-message-video/{messageId}/publish")]
+    [ProducesResponseType<NpcVideoMessagePublishResult>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status410Gone)]
+    public async Task<ActionResult<NpcVideoMessagePublishResult>> PublishNpcMessageVideo(
+        [FromRoute] string messageId,
+        [FromBody] NpcVideoMessagePublishRequest? request,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+        {
+            return BadRequest("NPC message video publish request is required.");
+        }
+
+        var result = await _npcMessageVideoService.PublishAsync(messageId, request, cancellationToken);
+        return result.Outcome switch
+        {
+            "missing" => NotFound(result),
+            "expired" => StatusCode(StatusCodes.Status410Gone, result),
+            "approval-required" or "scope-mismatch" => Conflict(result),
+            _ => Ok(result)
+        };
     }
 }

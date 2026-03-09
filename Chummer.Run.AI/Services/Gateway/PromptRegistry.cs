@@ -182,9 +182,9 @@ public sealed class PromptRegistry : IPromptRegistry
 
             Register(new PromptTemplate(
                 Name: "spider.tactical-card",
-                Version: "1.0.0",
+                Version: "1.1.0",
                 Persona: "ops_board",
-                Content: "Create a tactical card draft for scene {{sceneId}} revision {{sceneRevision}} using runtime {{runtimeFingerprint}}, evidence {{evidence}}, and observation {{observation}}.",
+                Content: "Create a tactical card draft for scene {{sceneId}} revision {{sceneRevision}} using runtime {{runtimeFingerprint}}, evidence {{evidence}}, ledger digest {{eventDigest}}, and observation {{observation}}.",
                 PersonaNote: "Ops-first tactical card generation.",
                 Feature: "spider",
                 DraftOnly: true,

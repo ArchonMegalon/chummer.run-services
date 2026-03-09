@@ -456,11 +456,20 @@ async Task VerifySessionWorkflowAsync()
         SessionId: "session_demo",
         SceneId: "scene_01",
         Notes: "GM note",
-        Transcript: "Players entered the site.",
+        Transcript: "GM: Players entered the site.\nFace: unresolved lead",
         PlayerMessages: new[] { "Keep the decker covered" }));
 
     Assert(draft.UnresolvedHooks.Count == 1, "memory drafts should lift unresolved hooks from the event log");
     Assert(draft.RelationshipChanges.Count == 1, "memory drafts should surface relationship shifts");
+    Assert(draft.RecapDraft.DraftState == "draft", "session recap output should remain a draft until approved");
+    Assert(draft.RecapDraft.Evidence.Count >= 2, "session recap drafts should carry evidence from the ledger and transcript");
+    Assert(draft.UnresolvedThreadDrafts.Count == 1, "memory drafts should emit structured unresolved thread drafts");
+    Assert(draft.UnresolvedThreadDrafts[0].Evidence.Count >= 2, "unresolved thread drafts should preserve both ledger and transcript evidence when available");
+    Assert(draft.TimelineEntries.Any(entry => entry.SourceKind == "ledger-event"), "timeline drafts should include ledger-backed entries");
+    Assert(draft.TimelineEntries.Any(entry => entry.SourceKind == "transcript"), "timeline drafts should include transcript-backed entries");
+    Assert(draft.ProposedCanonTargets.Contains("canon.session-recap.v1"), "session memory drafts should advertise recap canon write-back targets");
+    Assert(draft.ProposedCanonTargets.Contains("canon.session-timeline.v1"), "session memory drafts should advertise timeline canon write-back targets");
+    Assert(draft.ProposedCanonTargets.Contains("canon.unresolved-thread.v1"), "session memory drafts should advertise unresolved-thread canon write-back targets");
 }
 
 void VerifySpiderWorkflow()
@@ -469,14 +478,30 @@ void VerifySpiderWorkflow()
     var runtimeBundles = new SessionRuntimeBundleService(ledger);
     ledger.MergeEventsAsync(new[]
     {
-        new SessionOverlayEventDto("session_spider", "dockside", "matrix.heat", "overwatch building", DateTimeOffset.UtcNow, "evt_heat")
+        new SessionOverlayEventDto("session_spider", "dockside", "matrix.heat", "overwatch building", DateTimeOffset.UtcNow, "evt_heat"),
+        new SessionOverlayEventDto("session_spider", "dockside", "security.drone", "drone response converging", DateTimeOffset.UtcNow.AddSeconds(1), "evt_drone")
     }).GetAwaiter().GetResult();
 
+    var configuration = new ConfigurationBuilder().AddInMemoryCollection().Build();
+    var promptRegistry = new PromptRegistry();
     var outbox = new DeliveryOutboxService();
+    var actionService = new SpiderCardActionService(outbox, ledger);
     var controller = new SpiderController(
         new FastSignalDetector(),
+        new SpiderDeepIngestionService(new AiGatewayService(
+            new ProviderRouter(configuration),
+            new IProviderAdapter[]
+            {
+                new MockProviderAdapter(AiProvider.AiMagicx, enabled: true, primaryForStructuredOutput: true),
+                new MockProviderAdapter(AiProvider.OneMinAi, enabled: true, primaryForStructuredOutput: true)
+            },
+            new AiBudgetService(configuration),
+            promptRegistry),
+            promptRegistry,
+            ledger),
         new DirectorPolicyEngine(),
         outbox,
+        actionService,
         new InterruptionBudgetService(),
         runtimeBundles);
 
@@ -488,9 +513,18 @@ void VerifySpiderWorkflow()
         SceneId: "dockside",
         SceneRevision: "rev-7");
 
-    var result = controller.Observe(observation);
+    var result = controller.Observe(observation, CancellationToken.None).GetAwaiter().GetResult();
     var delivered = result.Result as OkObjectResult;
     Assert(delivered is not null, "spider should deliver a tactical decision for elevated signals");
+    var decision = delivered!.Value as PolicyDecision;
+    Assert(decision is not null, "spider observe should return a policy decision payload");
+    Assert(decision!.DecisionTier == "deep", "spider should escalate through the deep-ingestion tier for elevated signals");
+    Assert(decision.DeepAnalysis is not null, "deep-ingestion should attach route and grounding details to the decision");
+    Assert(decision.DeepAnalysis!.RouteDecision.Tier == "complex", "deep Spider routing should choose the complex tier");
+    Assert(decision.DeepAnalysis.RouteDecision.SelectedModel == "gpt-5.4", "deep Spider routing should select the complex model");
+    Assert(decision.DeepAnalysis.RouteDecision.ReasoningEffort == "medium", "deep Spider routing should request medium reasoning effort");
+    Assert(Math.Abs(decision.DeepAnalysis.RouteDecision.EstimatedCostUsd - 0.0753d) < 0.0001d, "deep Spider routing should advertise the selected cost posture");
+    Assert(decision.DeepAnalysis.PromptLineage?.TemplateName == "spider.tactical-card", "deep Spider routing should preserve prompt lineage");
 
     var messages = outbox.GetForScene("session_spider", "dockside", "rev-7");
     Assert(messages.Count == 1, "spider should queue exactly one tactical outbox item");
@@ -502,7 +536,73 @@ void VerifySpiderWorkflow()
     Assert(message.Card!.CardKind == "heat", "matrix/GOD observations should surface a heat card");
     Assert(message.Card.SceneRevision == "rev-7", "spider cards should remain bound to the current scene revision");
     Assert(message.Card.Actions.Any(action => action.ActionId == "prep-matrix-exit"), "spider cards should expose one-tap tactical actions");
+    Assert(message.Card.Actions.Any(action => action.ActionId == "reveal-threat"), "deep Spider routing should preserve threat reveal actions");
     Assert(message.Card.Evidence.Any(pointer => pointer.Kind == "observation"), "spider cards should carry provenance pointers");
+    Assert(message.Content.Contains("tier=deep", StringComparison.Ordinal), "spider outbox payload should note the deep-decision tier");
+
+    var prepResult = controller.ExecuteAction(
+            message.Id,
+            "prep-matrix-exit",
+            new SpiderActionExecuteRequest(
+                SessionId: "session_spider",
+                SceneId: "dockside",
+                SceneRevision: "rev-7",
+                RequestedBy: "gm.ops"),
+            CancellationToken.None)
+        .GetAwaiter()
+        .GetResult();
+    var prepExecuted = prepResult.Result as OkObjectResult;
+    Assert(prepExecuted is not null, "spider actions should execute through the controller surface");
+    var prepPayload = prepExecuted!.Value as SpiderActionExecutionResult;
+    Assert(prepPayload is not null, "spider actions should return an execution payload");
+    var resolvedPrepPayload = prepPayload!;
+    Assert(resolvedPrepPayload.Outcome == "executed", "non-approval spider actions should execute immediately");
+    Assert(resolvedPrepPayload.AuditEventId is { Length: > 0 }, "executed spider actions should emit an audit event");
+    Assert(resolvedPrepPayload.FollowUpMessage?.Card?.Title == "Matrix exit prepared", "matrix-exit actions should queue a follow-up outbox card");
+
+    var revealPendingResult = controller.ExecuteAction(
+            message.Id,
+            "reveal-threat",
+            new SpiderActionExecuteRequest(
+                SessionId: "session_spider",
+                SceneId: "dockside",
+                SceneRevision: "rev-7",
+                RequestedBy: "gm.ops"),
+            CancellationToken.None)
+        .GetAwaiter()
+        .GetResult();
+    var revealPending = (revealPendingResult.Result as OkObjectResult)?.Value as SpiderActionExecutionResult;
+    Assert(revealPending is not null, "approval-aware spider actions should return a pending payload");
+    var resolvedRevealPending = revealPending!;
+    Assert(resolvedRevealPending.Outcome == "approval-required", "approval-aware spider actions should not auto-execute without approval");
+    Assert(resolvedRevealPending.UpdatedMessage?.Card?.ActionExecutions?.Any(item => item.ActionId == "reveal-threat" && item.Status == "approval-required") == true, "approval-aware actions should record pending approval on the originating card");
+
+    var revealApprovedResult = controller.ExecuteAction(
+            message.Id,
+            "reveal-threat",
+            new SpiderActionExecuteRequest(
+                SessionId: "session_spider",
+                SceneId: "dockside",
+                SceneRevision: "rev-7",
+                RequestedBy: "gm.ops",
+                ApprovalState: "approved",
+                Notes: "player-safe wording confirmed"),
+            CancellationToken.None)
+        .GetAwaiter()
+        .GetResult();
+    var revealApproved = (revealApprovedResult.Result as OkObjectResult)?.Value as SpiderActionExecutionResult;
+    Assert(revealApproved is not null, "approved spider actions should return an execution payload");
+    var resolvedRevealApproved = revealApproved!;
+    Assert(resolvedRevealApproved.Outcome == "executed", "approved spider actions should execute");
+    Assert(resolvedRevealApproved.FollowUpMessage?.Card?.CardKind == "player-reveal", "approved reveal actions should queue a player reveal follow-up card");
+
+    var actionEvents = ledger.GetEvents("session_spider", "dockside");
+    Assert(actionEvents.Any(evt => evt.EventType == "spider.action.matrix-exit-prep"), "spider actions should write audit events into the session ledger");
+    Assert(actionEvents.Any(evt => evt.EventType == "spider.action.threat-reveal"), "approved reveal actions should become auditable session events");
+
+    var actionMessages = outbox.GetForScene("session_spider", "dockside", "rev-7");
+    Assert(actionMessages.Count == 3, "spider action follow-ups should stay inside the scene outbox flow");
+    Assert(actionMessages.Count(item => item.Card?.Tags.Contains("action-follow-up", StringComparer.Ordinal) == true) == 2, "follow-up spider actions should be represented as outbox cards");
 }
 
 void VerifyLoreAndPersonaWorkflow()
@@ -541,14 +641,36 @@ void VerifyLoreAndPersonaWorkflow()
         RelationshipState: "Trusted contact.",
         EpisodicMemory: "Helped the crew at dockside scene_01.",
         HiddenPlotMemory: "Tracking a matrix leak near Tacoma.",
-        UpdatedAtUtc: DateTimeOffset.UtcNow));
+        UpdatedAtUtc: DateTimeOffset.UtcNow,
+        CardId: "fixer_alpha_docks",
+        LocationId: "loc_tacoma_docks",
+        Location: "Tacoma Docks",
+        SceneIds: new[] { "scene_01", "dockside" },
+        SessionContextTags: new[] { "legwork", "matrix", "ingress" }));
     lore.Upsert("session_demo", new PersonaMemoryCard(
         PersonaId: "exec_beta",
         StaticCard: "Bellevue corporate liaison.",
         RelationshipState: "Cold and transactional.",
         EpisodicMemory: "Met the team at a Bellevue gala.",
         HiddenPlotMemory: "Protecting a board seat.",
-        UpdatedAtUtc: DateTimeOffset.UtcNow.AddMinutes(-10)));
+        UpdatedAtUtc: DateTimeOffset.UtcNow.AddMinutes(-10),
+        CardId: "exec_beta_gala",
+        LocationId: "loc_bellevue_gala",
+        Location: "Bellevue Gala",
+        SceneIds: new[] { "scene_02", "gala-floor" },
+        SessionContextTags: new[] { "social", "corp", "cover" }));
+    lore.Upsert("session_demo", new PersonaMemoryCard(
+        PersonaId: "fixer_alpha",
+        StaticCard: "Same fixer, different operating posture.",
+        RelationshipState: "Watching the team carefully.",
+        EpisodicMemory: "Brokered a quiet meet in Touristville after a messy extraction.",
+        HiddenPlotMemory: "Selling selective intel to keep Knight Errant off balance.",
+        UpdatedAtUtc: DateTimeOffset.UtcNow.AddMinutes(-5),
+        CardId: "fixer_alpha_touristville",
+        LocationId: "loc_touristville",
+        Location: "Touristville",
+        SceneIds: new[] { "scene_03", "touristville-meet" },
+        SessionContextTags: new[] { "heat", "cleanup", "matrix" }));
 
     var personaResult = lore.Search("session_demo", new PersonaMemoryQuery(
         SessionId: "session_demo",
@@ -556,16 +678,55 @@ void VerifyLoreAndPersonaWorkflow()
         TopK: 1));
     Assert(personaResult.Retrieved == 1, "persona retrieval should honor top-k selection");
     Assert(personaResult.Cards[0].PersonaId == "fixer_alpha", "persona retrieval should rank scene-relevant memory first");
+    Assert(personaResult.Cards[0].CardId == "fixer_alpha_docks", "persona retrieval should keep distinct scoped memories for the same NPC");
+
+    var personaScopedByNpcAndLocation = lore.Search("session_demo", new PersonaMemoryQuery(
+        SessionId: "session_demo",
+        TopK: 2,
+        PersonaId: "fixer_alpha",
+        LocationId: "loc_touristville",
+        SessionContext: new[] { "cleanup" }));
+    Assert(personaScopedByNpcAndLocation.Retrieved == 1, "persona retrieval should scope by npc and location");
+    Assert(personaScopedByNpcAndLocation.Cards[0].CardId == "fixer_alpha_touristville", "persona retrieval should return the matching location-scoped memory");
+
+    var personaScopedByContext = lore.Search("session_demo", new PersonaMemoryQuery(
+        SessionId: "session_demo",
+        TopK: 1,
+        Location: "Bellevue",
+        SessionContext: new[] { "corp", "cover" }));
+    Assert(personaScopedByContext.Retrieved == 1, "persona retrieval should stay selective for location and session context scope");
+    Assert(personaScopedByContext.Cards[0].PersonaId == "exec_beta", "persona retrieval should favor the context-matching card");
 }
 
 async Task VerifyCreativeWorkflowAsync()
 {
     var assets = new AssetLifecycleService();
     var jobs = new MediaRenderJobService(assets);
+    var outbox = new DeliveryOutboxService();
+    var ledger = new SessionLedgerService();
+    var memory = new SessionMemoryService(ledger);
     var routeCinema = new RouteCinemaService(jobs);
-    var npcVideo = new NpcMessageVideoService(jobs);
-    var news = new NewsNetworkService(jobs);
+    var npcVideo = new NpcMessageVideoService(jobs, assets, outbox);
+    var news = new NewsNetworkService(jobs, assets, ledger, memory, outbox);
     var packets = new PacketFactoryService(jobs);
+
+    await ledger.MergeEventsAsync(new[]
+    {
+        new SessionOverlayEventDto(
+            "session_demo",
+            "scene_01",
+            "threat.alert",
+            "Knight Errant patrols converged on the Tacoma docks after a grid flicker.",
+            DateTimeOffset.UtcNow.AddMinutes(-7),
+            "news_evt_01"),
+        new SessionOverlayEventDto(
+            "session_demo",
+            "scene_01",
+            "fallout.thread",
+            "The commlink courier is still missing after the handoff.",
+            DateTimeOffset.UtcNow.AddMinutes(-4),
+            "news_evt_02")
+    });
 
     var route = await routeCinema.GenerateAsync(new RouteCinemaRequest(
         CampaignId: "cmp_demo",
@@ -588,9 +749,25 @@ async Task VerifyCreativeWorkflowAsync()
         MessageText: "Package is live. Burn after reading.",
         Style: "cold_corporate"));
     Assert(!string.IsNullOrWhiteSpace(npc.VideoJobId), "npc messages should enqueue a render job");
+    Assert(!string.IsNullOrWhiteSpace(npc.MessageId), "npc messages should project a stable orchestration id");
+    Assert(npc.PublishState == "draft", "npc messages should begin as unpublished drafts");
+
+    var npcAgain = await npcVideo.CreateAsync(new NpcVideoMessageRequest(
+        SessionId: "session_demo",
+        SceneId: "scene_01",
+        NpcId: "npc_johnson",
+        MessageText: "Package is live. Burn after reading.",
+        Style: "cold_corporate"));
+    Assert(npc.MessageId == npcAgain.MessageId, "npc messages should deduplicate identical orchestration requests");
 
     var briefing = await news.BuildNewsBriefAsync(new NewsBriefRequest(
         CampaignId: "cmp_demo",
+        SessionId: "session_demo",
+        SceneId: "scene_01",
+        SceneRevision: "rev_02",
+        Transcript: "GM: The grid flicker drew attention.\nRigger: The courier never checked in.",
+        Notes: "Approved recap should stay grounded on verified patrol movement.",
+        ApprovedNotes: new[] { "Err on concise public-safe phrasing." },
         SeedItems: new[]
         {
             new NewsItem(
@@ -599,7 +776,31 @@ async Task VerifyCreativeWorkflowAsync()
                 Summary: "The district grid dipped for three seconds before stabilizing.",
                 Url: "https://example.invalid/grid-flicker")
         }));
-    Assert(!string.IsNullOrWhiteSpace(briefing.VideoJobId), "news briefs should enqueue a render job");
+    Assert(!string.IsNullOrWhiteSpace(briefing.NewsBriefId), "news briefs should project a persistent brief id");
+    Assert(briefing.Facts.Count >= 3, "news briefs should ground recap output on multiple facts");
+    Assert(!string.IsNullOrWhiteSpace(briefing.RecapAssetId), "news briefs should store a reviewable recap asset");
+    Assert(briefing.ApprovalState == AssetApprovalState.Draft, "news recap assets should begin in draft approval state");
+    Assert(!string.IsNullOrWhiteSpace(briefing.VideoJobId), "news briefs should enqueue a render job when video is enabled");
+
+    var pendingNewsDelivery = await news.DeliverAsync(
+        briefing.NewsBriefId,
+        new NewsBriefDeliveryRequest(
+            SessionId: "session_demo",
+            SceneId: "scene_01",
+            SceneRevision: "rev_02",
+            RequestedBy: "gm"));
+    Assert(pendingNewsDelivery.Outcome == "approval-required", "news brief delivery should be gated on approved recap assets");
+
+    var pendingNpcPublish = await npcVideo.PublishAsync(
+        npc.MessageId,
+        new NpcVideoMessagePublishRequest(
+            SessionId: "session_demo",
+            SceneId: "scene_01",
+            SceneRevision: "rev_02",
+            RequestedBy: "gm",
+            Surfaces: new[] { "players" },
+            Archive: false));
+    Assert(pendingNpcPublish.Outcome == "approval-required", "npc video publication should be gated on approved assets");
 
     var packet = await packets.CreateAsync(new PacketFactoryRequest(
         Title: "Johnson Briefing Packet",
@@ -628,7 +829,7 @@ async Task VerifyCreativeWorkflowAsync()
 
     var completedRouteJob = await WaitForSucceededJobAsync(jobs, route.RouteVideoJobId);
     var completedNpcJob = await WaitForSucceededJobAsync(jobs, npc.VideoJobId);
-    var completedNewsJob = await WaitForSucceededJobAsync(jobs, briefing.VideoJobId);
+    var completedNewsJob = await WaitForSucceededJobAsync(jobs, briefing.VideoJobId!);
     var previewPacketJob = await WaitForSucceededJobAsync(jobs, packetArtifacts.First(static artifact => artifact.Role == PacketArtifactRole.Preview).JobId);
     var pdfPacketJob = await WaitForSucceededJobAsync(jobs, packetArtifacts.First(static artifact => artifact.Role == PacketArtifactRole.Pdf).JobId);
     var thumbnailPacketJob = await WaitForSucceededJobAsync(jobs, packetArtifacts.First(static artifact => artifact.Role == PacketArtifactRole.Thumbnail).JobId);
@@ -636,19 +837,78 @@ async Task VerifyCreativeWorkflowAsync()
     var routeAsset = assets.Resolve(completedRouteJob.AssetId!);
     var npcAsset = assets.Resolve(completedNpcJob.AssetId!);
     var newsAsset = assets.Resolve(completedNewsJob.AssetId!);
+    var newsRecapAsset = assets.Resolve(briefing.RecapAssetId);
     var packetPreviewAsset = assets.Resolve(previewPacketJob.AssetId!);
     var packetPdfAsset = assets.Resolve(pdfPacketJob.AssetId!);
     var packetThumbnailAsset = assets.Resolve(thumbnailPacketJob.AssetId!);
     Assert(routeAsset is not null, "route cinema asset should resolve before TTL expiry");
     Assert(npcAsset is not null, "npc video asset should resolve before TTL expiry");
     Assert(newsAsset is not null, "news asset should resolve before TTL expiry");
+    Assert(newsRecapAsset is not null, "news recap asset should resolve before approval");
     Assert(packetPreviewAsset is not null, "packet preview asset should resolve before TTL expiry");
     Assert(packetPdfAsset is not null, "packet pdf asset should resolve before TTL expiry");
     Assert(packetThumbnailAsset is not null, "packet thumbnail asset should resolve before TTL expiry");
     var resolvedRouteAsset = NotNull(routeAsset, "route cinema asset should resolve before TTL expiry");
+    var resolvedNewsRecapAsset = NotNull(newsRecapAsset, "news recap asset should resolve before approval");
+    var resolvedNpcAsset = NotNull(npcAsset, "npc video asset should resolve before TTL expiry");
     Assert(resolvedRouteAsset.StorageKey?.StartsWith("r2://creative-assets/active/", StringComparison.Ordinal) == true, "heavy assets should project object-storage keys instead of app-server blobs");
     Assert(resolvedRouteAsset.ApprovalState == AssetApprovalState.Draft, "generated heavy assets should begin as drafts before approval");
     Assert(resolvedRouteAsset.RetentionState == AssetRetentionState.ApprovalPending, "generated heavy assets should remain evictable until approved");
+    Assert(resolvedNpcAsset.ApprovalState == AssetApprovalState.Draft, "npc message videos should begin in draft approval state");
+    Assert(resolvedNpcAsset.RetentionState == AssetRetentionState.ApprovalPending, "npc message videos should remain disposable until approved");
+    Assert(resolvedNewsRecapAsset.ApprovalState == AssetApprovalState.Draft, "news recap packages should require approval before delivery");
+    Assert(resolvedNewsRecapAsset.RetentionState == AssetRetentionState.ApprovalPending, "news recap packages should remain pending until approved");
+
+    var approvedNpc = await assets.ApplyLifecycleAsync(
+        completedNpcJob.AssetId!,
+        new AssetLifecycleMutationRequest(ApprovalState: AssetApprovalState.Approved));
+    Assert(approvedNpc?.RetentionState == AssetRetentionState.Persisted, "approved npc videos should persist for later publish surfaces");
+
+    var approvedNewsRecap = await assets.ApplyLifecycleAsync(
+        briefing.RecapAssetId,
+        new AssetLifecycleMutationRequest(ApprovalState: AssetApprovalState.Approved));
+    Assert(approvedNewsRecap?.RetentionState == AssetRetentionState.Persisted, "approved news recap packages should persist for later archive delivery");
+
+    var deliveredNews = await news.DeliverAsync(
+        briefing.NewsBriefId,
+        new NewsBriefDeliveryRequest(
+            SessionId: "session_demo",
+            SceneId: "scene_01",
+            SceneRevision: "rev_02",
+            RequestedBy: "gm",
+            Channel: "players",
+            Archive: true));
+    Assert(deliveredNews.Outcome == "delivered", "approved news briefs should deliver to configured channels");
+    Assert(deliveredNews.Messages.Count == 2, "news brief delivery should fan out to player and archive channels");
+    Assert(deliveredNews.Messages.Any(static message => message.Channel == "players"), "news brief delivery should include the player-facing recap");
+    Assert(deliveredNews.Messages.Any(static message => message.Channel == "archive"), "news brief delivery should include the archive copy");
+    Assert(outbox.GetForScene("session_demo", "scene_01", "rev_02").Count >= 2, "approved news brief delivery should publish outbox messages");
+
+    var publishedNpc = await npcVideo.PublishAsync(
+        npc.MessageId,
+        new NpcVideoMessagePublishRequest(
+            SessionId: "session_demo",
+            SceneId: "scene_01",
+            SceneRevision: "rev_02",
+            RequestedBy: "gm",
+            Surfaces: new[] { "players", "gm-ops" },
+            Archive: true,
+            Notes: "Release after confirming the courier handoff."));
+    Assert(publishedNpc.Outcome == "published", "approved npc videos should publish to requested surfaces");
+    Assert(publishedNpc.Messages.Count == 3, "npc video publication should fan out to requested surfaces plus archive");
+    Assert(publishedNpc.Messages.Any(static message => message.Channel == "players"), "npc video publication should include player-facing delivery");
+    Assert(publishedNpc.Messages.Any(static message => message.Channel == "gm-ops"), "npc video publication should include gm ops delivery");
+    Assert(publishedNpc.Messages.Any(static message => message.Channel == "archive"), "npc video publication should include archive delivery when requested");
+
+    var resolvedBriefing = news.Get(briefing.NewsBriefId);
+    Assert(resolvedBriefing is not null, "news brief lookup should return stored draft state");
+    Assert(resolvedBriefing!.DeliveryState == "delivered", "news brief lookup should reflect delivery state");
+    Assert(resolvedBriefing.DeliveryMessageIds.Count == 2, "news brief lookup should project delivery message ids");
+
+    var resolvedNpc = npcVideo.Get(npc.MessageId);
+    Assert(resolvedNpc is not null, "npc video lookup should return stored orchestration state");
+    Assert(resolvedNpc!.PublishState == "published", "npc video lookup should reflect publish state");
+    Assert(resolvedNpc.PublishedMessageIds.Count == 3, "npc video lookup should project published message ids");
 
     var resolvedPacket = packets.Get(packet.PacketId);
     Assert(resolvedPacket is not null, "packet factory should retain packet projection state");
@@ -716,6 +976,34 @@ async Task VerifyCreativeWorkflowAsync()
     Assert(persisted?.RetentionState == AssetRetentionState.Persisted, "approval should persist assets configured for approval-aware retention");
     assets.SweepExpired(resolvedPersistentCatalog.CreatedAtUtc + shortDraftPolicy.CacheTtl + TimeSpan.FromMilliseconds(1));
     Assert(assets.Resolve(persistentAsset.AssetId)?.ApprovalState == AssetApprovalState.Approved, "approved persisted asset should survive TTL sweep");
+
+    var expiringNpc = await npcVideo.CreateAsync(new NpcVideoMessageRequest(
+        SessionId: "session_demo",
+        SceneId: "scene_01",
+        NpcId: "npc_burner",
+        MessageText: "This line self-destructs in fourteen days.",
+        Style: "grim_warning"));
+    var completedExpiringNpcJob = await WaitForSucceededJobAsync(jobs, expiringNpc.VideoJobId);
+    var expiringNpcCatalog = assets.Resolve(completedExpiringNpcJob.AssetId!);
+    Assert(expiringNpcCatalog is not null, "expiring npc video should resolve before sweep");
+    var resolvedExpiringNpcCatalog = NotNull(expiringNpcCatalog, "expiring npc video should resolve before sweep");
+    assets.SweepExpired(resolvedExpiringNpcCatalog.CreatedAtUtc + TimeSpan.FromDays(14) + TimeSpan.FromMinutes(1));
+    Assert(assets.Resolve(completedExpiringNpcJob.AssetId!) is null, "draft npc video should expire after TTL when left unapproved");
+    var expiredNpc = npcVideo.Get(expiringNpc.MessageId);
+    Assert(expiredNpc is not null, "npc orchestration record should remain queryable after TTL expiry");
+    Assert(expiredNpc!.RetentionState == AssetRetentionState.Expired, "npc orchestration should project expired retention once TTL elapses");
+    Assert(expiredNpc.PublishState == "draft-expired", "npc orchestration should surface draft expiry when unpublished assets lapse");
+
+    var expiredNpcPublish = await npcVideo.PublishAsync(
+        expiringNpc.MessageId,
+        new NpcVideoMessagePublishRequest(
+            SessionId: "session_demo",
+            SceneId: "scene_01",
+            SceneRevision: "rev_02",
+            RequestedBy: "gm",
+            Surfaces: new[] { "players" },
+            Archive: false));
+    Assert(expiredNpcPublish.Outcome == "expired", "expired npc video drafts should not publish");
     Assert(jobs.List().Count >= 6, "media job service should retain job status history for all creative artifact types");
 }
 

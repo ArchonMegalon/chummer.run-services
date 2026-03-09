@@ -10,21 +10,27 @@ namespace Chummer.Run.AI.Controllers;
 public sealed class SpiderController : ControllerBase
 {
     private readonly IFastSignalDetector _detector;
+    private readonly ISpiderDeepIngestionService _deepIngestion;
     private readonly IDirectorPolicyEngine _policyEngine;
     private readonly IDeliveryOutboxService _outbox;
+    private readonly ISpiderCardActionService _actions;
     private readonly IInterruptionBudgetService _interruptionBudget;
     private readonly ISessionRuntimeBundleService _runtimeBundles;
 
     public SpiderController(
         IFastSignalDetector detector,
+        ISpiderDeepIngestionService deepIngestion,
         IDirectorPolicyEngine policyEngine,
         IDeliveryOutboxService outbox,
+        ISpiderCardActionService actions,
         IInterruptionBudgetService interruptionBudget,
         ISessionRuntimeBundleService runtimeBundles)
     {
         _detector = detector;
+        _deepIngestion = deepIngestion;
         _policyEngine = policyEngine;
         _outbox = outbox;
+        _actions = actions;
         _interruptionBudget = interruptionBudget;
         _runtimeBundles = runtimeBundles;
     }
@@ -32,7 +38,7 @@ public sealed class SpiderController : ControllerBase
     [HttpPost("observe")]
     [ProducesResponseType<PolicyDecision>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status202Accepted)]
-    public ActionResult<PolicyDecision> Observe([FromBody] SpiderObservation? observation)
+    public async Task<ActionResult<PolicyDecision>> Observe([FromBody] SpiderObservation? observation, CancellationToken cancellationToken)
     {
         if (observation is null)
         {
@@ -42,7 +48,11 @@ public sealed class SpiderController : ControllerBase
         var fastSignal = _detector.Detect(observation);
         var sceneId = ResolveSceneId(observation);
         var sceneRevision = ResolveSceneRevision(observation, sceneId);
-        var decision = _policyEngine.Decide(observation, fastSignal, sceneRevision);
+        var bundle = _runtimeBundles.ResolveBundle(observation.SessionId, sceneId);
+        var deepAnalysis = fastSignal?.Escalate == true
+            ? await _deepIngestion.AnalyzeAsync(observation, fastSignal, sceneId, sceneRevision, bundle, cancellationToken)
+            : null;
+        var decision = _policyEngine.Decide(observation, fastSignal, deepAnalysis, sceneRevision);
         if (decision.ShouldDeliver)
         {
             var budget = _interruptionBudget.Evaluate(observation.SessionId, decision.InterruptionLevel, DateTimeOffset.UtcNow);
@@ -57,13 +67,14 @@ public sealed class SpiderController : ControllerBase
                     ExpireAfter: TimeSpan.FromMinutes(1),
                     CardKind: "throttle",
                     CardTitle: "Spider throttled",
-                    Tags: ["budget-empty"]));
+                    Tags: ["budget-empty"],
+                    DecisionTier: decision.DecisionTier,
+                    DeepAnalysis: deepAnalysis));
             }
 
-            var bundle = _runtimeBundles.ResolveBundle(observation.SessionId, sceneId);
             var channel = observation.Source;
             var card = BuildCard(observation, sceneId, sceneRevision, decision, bundle);
-            var message = $"{decision.CardTitle}: {decision.Rationale} | signal={fastSignal?.Signal} | budgetRemaining={budget.RemainingThisMinute}";
+            var message = $"{decision.CardTitle}: {decision.Rationale} | signal={fastSignal?.Signal} | tier={decision.DecisionTier} | budgetRemaining={budget.RemainingThisMinute}";
             _outbox.Enqueue(new DeliveryOutboxCreateRequest(
                 SessionId: observation.SessionId,
                 SceneId: sceneId,
@@ -113,6 +124,36 @@ public sealed class SpiderController : ControllerBase
         return Ok(_outbox.GetForScene(sessionId, sceneId, sceneRevision));
     }
 
+    [HttpPost("outbox/{messageId}/actions/{actionId}")]
+    [ProducesResponseType<SpiderActionExecutionResult>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<SpiderActionExecutionResult>> ExecuteAction(
+        [FromRoute] string messageId,
+        [FromRoute] string actionId,
+        [FromBody] SpiderActionExecuteRequest? request,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(messageId) || string.IsNullOrWhiteSpace(actionId))
+        {
+            return BadRequest("messageId and actionId are required.");
+        }
+
+        if (request is null
+            || string.IsNullOrWhiteSpace(request.SessionId)
+            || string.IsNullOrWhiteSpace(request.SceneId)
+            || string.IsNullOrWhiteSpace(request.SceneRevision)
+            || string.IsNullOrWhiteSpace(request.RequestedBy))
+        {
+            return BadRequest("sessionId, sceneId, sceneRevision, and requestedBy are required.");
+        }
+
+        var result = await _actions.ExecuteAsync(messageId, actionId, request, cancellationToken);
+        return result.Outcome == "missing"
+            ? NotFound(result)
+            : Ok(result);
+    }
+
     [HttpGet("interruption/{sessionId}/{level}")]
     [ProducesResponseType<InterruptionBudgetProfile>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -155,6 +196,7 @@ public sealed class SpiderController : ControllerBase
             Tags: decision.Tags?.ToArray() ?? Array.Empty<string>(),
             Actions: decision.SuggestedActions?.ToArray() ?? Array.Empty<SpiderTacticalAction>(),
             Evidence: decision.Evidence?.ToArray() ?? Array.Empty<EvidencePointer>(),
+            ActionExecutions: Array.Empty<SpiderActionExecutionState>(),
             CreatedAtUtc: now,
             StaleAfterUtc: decision.ExpireAfter.HasValue ? now.Add(decision.ExpireAfter.Value) : null);
     }

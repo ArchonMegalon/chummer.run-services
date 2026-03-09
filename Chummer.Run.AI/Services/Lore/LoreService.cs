@@ -88,31 +88,40 @@ public sealed class LoreService : ILoreService, IPersonaMemoryService
         {
             if (string.IsNullOrWhiteSpace(sessionId))
             {
-                return new PersonaMemoryResult(query.SessionId ?? string.Empty, Array.Empty<PersonaMemoryCard>(), 0);
+                return EmptyPersonaResult(query);
             }
 
-            if (!_sessionPersonaIndex.TryGetValue(sessionId, out var sessions))
+            if (!_sessionPersonaIndex.TryGetValue(sessionId, out var cardsById))
             {
-                return new PersonaMemoryResult(query.SessionId ?? string.Empty, Array.Empty<PersonaMemoryCard>(), 0);
+                return EmptyPersonaResult(query);
             }
 
-            var byRelevance = sessions.Values
+            var scopeRequested = HasContextScope(query);
+            var byRelevance = cardsById.Values
                 .Select(card => new
                 {
                     Card = card,
-                    Score = ScorePersonaCard(card, query)
+                    Score = ScorePersonaCard(card, query),
+                    MatchesScope = MatchesPersonaScope(card, query)
                 })
+                .Where(candidate => candidate.MatchesScope)
+                .Where(candidate => !scopeRequested || candidate.Score > 0)
                 .OrderByDescending(candidate => candidate.Score)
                 .ThenByDescending(candidate => candidate.Card.UpdatedAtUtc)
+                .ThenBy(candidate => candidate.Card.CardId ?? string.Empty, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(candidate => candidate.Card.PersonaId)
                 .Take(Math.Max(0, query.TopK))
                 .Select(candidate => candidate.Card)
                 .ToList();
 
             return new PersonaMemoryResult(
-                PersonaId: query.SessionId ?? string.Empty,
+                SessionId: query.SessionId ?? string.Empty,
                 Cards: byRelevance,
-                Retrieved: byRelevance.Count);
+                Retrieved: byRelevance.Count,
+                PersonaId: query.PersonaId,
+                LocationId: query.LocationId,
+                Location: query.Location,
+                SessionContext: NormalizeValues(query.SessionContext));
         }
     }
 
@@ -125,13 +134,17 @@ public sealed class LoreService : ILoreService, IPersonaMemoryService
 
         lock (_guard)
         {
-            if (!_sessionPersonaIndex.TryGetValue(sessionId, out var scenes))
+            if (!_sessionPersonaIndex.TryGetValue(sessionId, out var cardsById))
             {
-                scenes = new Dictionary<string, PersonaMemoryCard>(StringComparer.OrdinalIgnoreCase);
-                _sessionPersonaIndex[sessionId] = scenes;
+                cardsById = new Dictionary<string, PersonaMemoryCard>(StringComparer.OrdinalIgnoreCase);
+                _sessionPersonaIndex[sessionId] = cardsById;
             }
 
-            scenes[card.PersonaId] = card;
+            cardsById[ResolveCardKey(card)] = card with
+            {
+                SceneIds = NormalizeValues(card.SceneIds),
+                SessionContextTags = NormalizeValues(card.SessionContextTags)
+            };
         }
     }
 
@@ -178,11 +191,22 @@ public sealed class LoreService : ILoreService, IPersonaMemoryService
 
     private static int ScorePersonaCard(PersonaMemoryCard card, PersonaMemoryQuery query)
     {
-        var score = 1;
-        var sceneTokens = Tokenize(query.SceneId);
-        if (sceneTokens.Length == 0)
+        var score = 0;
+        if (!string.IsNullOrWhiteSpace(query.PersonaId)
+            && string.Equals(card.PersonaId, query.PersonaId, StringComparison.OrdinalIgnoreCase))
         {
-            return score;
+            score += 40;
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.LocationId))
+        {
+            score += MatchText(card.LocationId, query.LocationId, exactWeight: 18, containsWeight: 12);
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Location))
+        {
+            score += MatchText(card.Location, query.Location, exactWeight: 16, containsWeight: 10);
+            score += MatchText(string.Join(' ', card.SceneIds ?? Array.Empty<string>()), query.Location, exactWeight: 8, containsWeight: 5);
         }
 
         var searchable = string.Join(' ', new[]
@@ -190,15 +214,111 @@ public sealed class LoreService : ILoreService, IPersonaMemoryService
             card.StaticCard,
             card.RelationshipState,
             card.EpisodicMemory,
-            card.HiddenPlotMemory
+            card.HiddenPlotMemory,
+            card.LocationId,
+            card.Location,
+            string.Join(' ', card.SceneIds ?? Array.Empty<string>()),
+            string.Join(' ', card.SessionContextTags ?? Array.Empty<string>())
         });
-
-        foreach (var token in sceneTokens)
+        foreach (var token in Tokenize(query.SceneId))
         {
-            score += MatchText(searchable, token, exactWeight: 5, containsWeight: 3);
+            score += MatchText(searchable, token, exactWeight: 6, containsWeight: 4);
         }
 
-        return score;
+        foreach (var token in EnumerateQueryContextTokens(query))
+        {
+            score += MatchText(searchable, token, exactWeight: 7, containsWeight: 5);
+        }
+
+        return score == 0 && !HasContextScope(query) ? 1 : score;
+    }
+
+    private static PersonaMemoryResult EmptyPersonaResult(PersonaMemoryQuery query) =>
+        new(
+            SessionId: query.SessionId ?? string.Empty,
+            Cards: Array.Empty<PersonaMemoryCard>(),
+            Retrieved: 0,
+            PersonaId: query.PersonaId,
+            LocationId: query.LocationId,
+            Location: query.Location,
+            SessionContext: NormalizeValues(query.SessionContext));
+
+    private static bool MatchesPersonaScope(PersonaMemoryCard card, PersonaMemoryQuery query)
+    {
+        if (!string.IsNullOrWhiteSpace(query.PersonaId)
+            && !string.Equals(card.PersonaId, query.PersonaId, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.LocationId)
+            && !MatchesScopedText(card.LocationId, query.LocationId))
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Location)
+            && !MatchesScopedText(card.Location, query.Location)
+            && !(card.SceneIds?.Any(scene => scene.Contains(query.Location, StringComparison.OrdinalIgnoreCase)) ?? false)
+            && !card.EpisodicMemory.Contains(query.Location, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool MatchesScopedText(string? candidate, string scope) =>
+        !string.IsNullOrWhiteSpace(candidate)
+        && (string.Equals(candidate.Trim(), scope, StringComparison.OrdinalIgnoreCase)
+            || candidate.Contains(scope, StringComparison.OrdinalIgnoreCase));
+
+    private static bool HasContextScope(PersonaMemoryQuery query) =>
+        !string.IsNullOrWhiteSpace(query.SceneId)
+        || !string.IsNullOrWhiteSpace(query.PersonaId)
+        || !string.IsNullOrWhiteSpace(query.LocationId)
+        || !string.IsNullOrWhiteSpace(query.Location)
+        || (query.SessionContext?.Count ?? 0) > 0;
+
+    private static string ResolveCardKey(PersonaMemoryCard card)
+    {
+        if (!string.IsNullOrWhiteSpace(card.CardId))
+        {
+            return card.CardId;
+        }
+
+        var sceneScope = string.Join('|', NormalizeValues(card.SceneIds));
+        var contextScope = string.Join('|', NormalizeValues(card.SessionContextTags));
+        return string.Join("::", new[]
+        {
+            card.PersonaId.Trim(),
+            card.LocationId?.Trim() ?? string.Empty,
+            card.Location?.Trim() ?? string.Empty,
+            sceneScope,
+            contextScope
+        });
+    }
+
+    private static IReadOnlyList<string> NormalizeValues(IReadOnlyList<string>? values) =>
+        values is null
+            ? Array.Empty<string>()
+            : values
+                .Where(static value => !string.IsNullOrWhiteSpace(value))
+                .Select(static value => value.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+    private static IEnumerable<string> EnumerateQueryContextTokens(PersonaMemoryQuery query)
+    {
+        foreach (var token in Tokenize(query.SceneId))
+        {
+            yield return token;
+        }
+
+        foreach (var token in NormalizeValues(query.SessionContext).SelectMany(Tokenize))
+        {
+            yield return token;
+        }
     }
 
     private static int MatchText(string? source, string target, int exactWeight, int containsWeight)

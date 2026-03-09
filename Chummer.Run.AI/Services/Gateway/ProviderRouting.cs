@@ -118,7 +118,7 @@ public sealed class ProviderRouter : IProviderRouter
         var selectedModel = tier == "complex" ? "gpt-5.4" : "gpt-5.4-mini";
         var reasoningEffort = tier == "complex" ? "medium" : "low";
         var estimatedCostUsd = tier == "complex"
-            ? 0.0631
+            ? 0.0753
             : Math.Round(Math.Max(0.005, request.MaxTokens / 100000d), 4);
         var policy = tier == "complex"
             ? "complex keyword policy"

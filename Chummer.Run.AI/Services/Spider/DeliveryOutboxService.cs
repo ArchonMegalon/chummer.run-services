@@ -7,6 +7,13 @@ public interface IDeliveryOutboxService
 {
     DeliveryOutboxMessage Enqueue(DeliveryOutboxCreateRequest request);
     IReadOnlyList<DeliveryOutboxMessage> GetForScene(string sessionId, string sceneId, string? currentSceneRevision = null);
+    DeliveryOutboxMessage? GetById(string messageId);
+    DeliveryOutboxMessage? RecordAction(
+        string messageId,
+        SpiderActionExecutionState execution,
+        string cardStatus,
+        string? approvalState = null,
+        DateTimeOffset? hiddenUntilUtc = null);
 }
 
 public sealed class DeliveryOutboxService : IDeliveryOutboxService
@@ -20,6 +27,7 @@ public sealed class DeliveryOutboxService : IDeliveryOutboxService
         string Content,
         DateTimeOffset EnqueuedAtUtc,
         DateTimeOffset? StaleAfterUtc,
+        DateTimeOffset? HiddenUntilUtc,
         string AutonomyMode,
         string ApprovalState,
         DateTimeOffset? SceneStartedAtUtc,
@@ -47,6 +55,7 @@ public sealed class DeliveryOutboxService : IDeliveryOutboxService
             Content: request.Content,
             EnqueuedAtUtc: now,
             StaleAfterUtc: staleAfter,
+            HiddenUntilUtc: request.HiddenUntilUtc,
             AutonomyMode: request.AutonomyMode,
             ApprovalState: request.ApprovalState,
             SceneStartedAtUtc: request.SceneStartedAtUtc ?? now,
@@ -72,6 +81,7 @@ public sealed class DeliveryOutboxService : IDeliveryOutboxService
             AutonomyMode: request.AutonomyMode,
             EnqueuedAtUtc: now,
             StaleAfter: request.Ttl,
+            HiddenUntilUtc: request.HiddenUntilUtc,
             ProjectionFingerprint: request.ProjectionFingerprint,
             CollaborationMode: request.CollaborationMode,
             Card: request.Card);
@@ -104,6 +114,7 @@ public sealed class DeliveryOutboxService : IDeliveryOutboxService
             }
 
             var applicable = sceneList
+                .Where(item => !item.HiddenUntilUtc.HasValue || item.HiddenUntilUtc <= now)
                 .Where(item => string.Equals(item.SceneRevision, currentSceneRevision, StringComparison.Ordinal))
                 .Select(item => new DeliveryOutboxMessage(
                     Id: item.Id,
@@ -116,6 +127,7 @@ public sealed class DeliveryOutboxService : IDeliveryOutboxService
                     AutonomyMode: item.AutonomyMode,
                     EnqueuedAtUtc: item.EnqueuedAtUtc,
                     StaleAfter: item.StaleAfterUtc.HasValue ? item.StaleAfterUtc.Value - item.EnqueuedAtUtc : null,
+                    HiddenUntilUtc: item.HiddenUntilUtc,
                     ProjectionFingerprint: item.ProjectionFingerprint,
                     CollaborationMode: item.CollaborationMode,
                     Card: item.Card))
@@ -125,5 +137,85 @@ public sealed class DeliveryOutboxService : IDeliveryOutboxService
         }
     }
 
+    public DeliveryOutboxMessage? GetById(string messageId)
+    {
+        lock (_mutate)
+        {
+            foreach (var entry in _outbox.Values)
+            {
+                var record = entry.FirstOrDefault(item => string.Equals(item.Id, messageId, StringComparison.Ordinal));
+                if (record is not null)
+                {
+                    return ToMessage(record);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    public DeliveryOutboxMessage? RecordAction(
+        string messageId,
+        SpiderActionExecutionState execution,
+        string cardStatus,
+        string? approvalState = null,
+        DateTimeOffset? hiddenUntilUtc = null)
+    {
+        lock (_mutate)
+        {
+            foreach (var entry in _outbox.Values)
+            {
+                var index = entry.FindIndex(item => string.Equals(item.Id, messageId, StringComparison.Ordinal));
+                if (index < 0)
+                {
+                    continue;
+                }
+
+                var current = entry[index];
+                var updatedCard = current.Card is null
+                    ? null
+                    : current.Card with
+                    {
+                        Status = cardStatus,
+                        ActionExecutions = (current.Card.ActionExecutions ?? Array.Empty<SpiderActionExecutionState>())
+                            .Concat(new[] { execution })
+                            .OrderBy(item => item.ExecutedAtUtc)
+                            .ToArray()
+                    };
+
+                var updated = current with
+                {
+                    HiddenUntilUtc = hiddenUntilUtc ?? current.HiddenUntilUtc,
+                    ApprovalState = approvalState ?? current.ApprovalState,
+                    Card = updatedCard
+                };
+
+                entry[index] = updated;
+                return ToMessage(updated);
+            }
+        }
+
+        return null;
+    }
+
     private static string ComposeKey(string sessionId, string sceneId) => $"{sessionId}::{sceneId}";
+
+    private static DeliveryOutboxMessage ToMessage(OutboxRecord item)
+    {
+        return new DeliveryOutboxMessage(
+            Id: item.Id,
+            SessionId: item.SessionId,
+            SceneId: item.SceneId,
+            SceneRevision: item.SceneRevision,
+            Channel: item.Channel,
+            Content: item.Content,
+            ApprovalState: item.ApprovalState,
+            AutonomyMode: item.AutonomyMode,
+            EnqueuedAtUtc: item.EnqueuedAtUtc,
+            StaleAfter: item.StaleAfterUtc.HasValue ? item.StaleAfterUtc.Value - item.EnqueuedAtUtc : null,
+            HiddenUntilUtc: item.HiddenUntilUtc,
+            ProjectionFingerprint: item.ProjectionFingerprint,
+            CollaborationMode: item.CollaborationMode,
+            Card: item.Card);
+    }
 }

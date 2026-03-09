@@ -215,6 +215,22 @@ public sealed record FastSignal(
     int Confidence,
     bool Escalate);
 
+public sealed record SpiderDeepAnalysis(
+    string SessionId,
+    string SceneId,
+    string SceneRevision,
+    string Summary,
+    string RecommendedCardKind,
+    string RecommendedCardTitle,
+    InterruptionLevel RecommendedInterruptionLevel,
+    IReadOnlyList<string> Tags,
+    IReadOnlyList<SpiderTacticalAction> SuggestedActions,
+    IReadOnlyList<EvidencePointer> Evidence,
+    ProviderRouteDecision RouteDecision,
+    PromptLineage? PromptLineage = null,
+    string? ProviderOutput = null,
+    IReadOnlyList<string>? FocusEventTypes = null);
+
 public sealed record EvidencePointer(
     string Kind,
     string Reference,
@@ -224,7 +240,20 @@ public sealed record EvidencePointer(
 public sealed record SpiderTacticalAction(
     string ActionId,
     string Label,
-    string Effect);
+    string Effect,
+    string Semantic = "note",
+    bool RequiresApproval = false,
+    string DeliveryBehavior = "annotate",
+    string? AuditEventType = null);
+
+public sealed record SpiderActionExecutionState(
+    string ActionId,
+    string Status,
+    string PerformedBy,
+    DateTimeOffset ExecutedAtUtc,
+    string Outcome,
+    string? AuditEventId = null,
+    string? Notes = null);
 
 public sealed record PolicyDecision(
     string SessionId,
@@ -237,7 +266,9 @@ public sealed record PolicyDecision(
     string CardTitle = "",
     IReadOnlyList<string>? Tags = null,
     IReadOnlyList<SpiderTacticalAction>? SuggestedActions = null,
-    IReadOnlyList<EvidencePointer>? Evidence = null);
+    IReadOnlyList<EvidencePointer>? Evidence = null,
+    string DecisionTier = "fast",
+    SpiderDeepAnalysis? DeepAnalysis = null);
 
 public sealed record SpiderTacticalCard(
     string CardId,
@@ -254,12 +285,17 @@ public sealed record SpiderTacticalCard(
     IReadOnlyList<SpiderTacticalAction> Actions,
     IReadOnlyList<EvidencePointer> Evidence,
     DateTimeOffset CreatedAtUtc,
+    IReadOnlyList<SpiderActionExecutionState>? ActionExecutions = null,
     DateTimeOffset? StaleAfterUtc = null);
 
 public sealed record PersonaMemoryQuery(
     string SessionId,
     string? SceneId = null,
-    int TopK = 4);
+    int TopK = 4,
+    string? PersonaId = null,
+    string? LocationId = null,
+    string? Location = null,
+    IReadOnlyList<string>? SessionContext = null);
 
 public sealed record PersonaMemoryItem(
     string Key,
@@ -277,6 +313,7 @@ public sealed record DeliveryOutboxMessage(
     string Content,
     DateTimeOffset EnqueuedAtUtc,
     TimeSpan? StaleAfter = null,
+    DateTimeOffset? HiddenUntilUtc = null,
     string ProjectionFingerprint = "empty",
     string CollaborationMode = "local-first",
     SpiderTacticalCard? Card = null);
@@ -559,18 +596,62 @@ public sealed record NewsItem(
     string Summary,
     string Url);
 
+public sealed record NewsFact(
+    string FactId,
+    string Category,
+    string Summary,
+    IReadOnlyList<SessionMemoryEvidence> Evidence);
+
 public sealed record NewsBriefRequest(
     string CampaignId,
-    IReadOnlyList<NewsItem>? SeedItems = null);
+    string? SessionId = null,
+    string? SceneId = null,
+    string? SceneRevision = null,
+    string? Transcript = null,
+    string? Notes = null,
+    IReadOnlyList<string>? ApprovedNotes = null,
+    IReadOnlyList<string>? PlayerMessages = null,
+    IReadOnlyList<NewsItem>? SeedItems = null,
+    bool IncludeVideo = true);
 
 public sealed record NewsBriefResult(
+    string NewsBriefId,
     string CampaignId,
+    string? SessionId,
+    string? SceneId,
+    string? SceneRevision,
     string ShortRecap,
     string LongRecap,
     string InUniverseBulletin,
-    string? VideoAssetId,
-    string VideoJobId,
-    MediaRenderJobState VideoJobState);
+    string FalloutSummary,
+    IReadOnlyList<NewsFact> Facts,
+    string RecapAssetId,
+    AssetApprovalState ApprovalState,
+    AssetRetentionState RetentionState,
+    string ProjectionFingerprint,
+    string DeliveryState,
+    IReadOnlyList<string> DeliveryMessageIds,
+    DateTimeOffset GeneratedAtUtc,
+    string? VideoAssetId = null,
+    string? VideoJobId = null,
+    MediaRenderJobState? VideoJobState = null);
+
+public sealed record NewsBriefDeliveryRequest(
+    string SessionId,
+    string SceneId,
+    string SceneRevision,
+    string RequestedBy,
+    string Channel = "players",
+    bool Archive = true,
+    string? ApprovalState = null,
+    string? Notes = null);
+
+public sealed record NewsBriefDeliveryResult(
+    string NewsBriefId,
+    string Outcome,
+    string ApprovalState,
+    string DeliveryState,
+    IReadOnlyList<DeliveryOutboxMessage> Messages);
 
 public sealed record ShadowfeedRequest(
     string CampaignId,
@@ -599,6 +680,7 @@ public sealed record NpcVideoMessageRequest(
     string? Style = null);
 
 public sealed record NpcVideoMessageResult(
+    string MessageId,
     string SessionId,
     string SceneId,
     string NpcId,
@@ -607,7 +689,30 @@ public sealed record NpcVideoMessageResult(
     MediaRenderJobState VideoJobState,
     string Script,
     double Confidence,
-    TimeSpan? CacheTtl);
+    TimeSpan? CacheTtl,
+    AssetApprovalState ApprovalState,
+    AssetRetentionState RetentionState,
+    string PublishState,
+    IReadOnlyList<string> PublishedMessageIds,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset? ExpiresAtUtc);
+
+public sealed record NpcVideoMessagePublishRequest(
+    string SessionId,
+    string SceneId,
+    string SceneRevision,
+    string RequestedBy,
+    IReadOnlyList<string>? Surfaces = null,
+    bool Archive = true,
+    string? ApprovalState = null,
+    string? Notes = null);
+
+public sealed record NpcVideoMessagePublishResult(
+    string MessageId,
+    string Outcome,
+    string ApprovalState,
+    string PublishState,
+    IReadOnlyList<DeliveryOutboxMessage> Messages);
 
 public sealed record RuntimeDocQuery(
     string Query,
@@ -674,9 +779,28 @@ public sealed record DeliveryOutboxCreateRequest(
     string AutonomyMode,
     TimeSpan? Ttl = null,
     DateTimeOffset? SceneStartedAtUtc = null,
+    DateTimeOffset? HiddenUntilUtc = null,
     string ProjectionFingerprint = "empty",
     string CollaborationMode = "local-first",
     SpiderTacticalCard? Card = null);
+
+public sealed record SpiderActionExecuteRequest(
+    string SessionId,
+    string SceneId,
+    string SceneRevision,
+    string RequestedBy,
+    string? ApprovalState = null,
+    string? Notes = null);
+
+public sealed record SpiderActionExecutionResult(
+    string MessageId,
+    string ActionId,
+    string Outcome,
+    string ApprovalState,
+    string CardStatus,
+    string? AuditEventId = null,
+    DeliveryOutboxMessage? UpdatedMessage = null,
+    DeliveryOutboxMessage? FollowUpMessage = null);
 
 public sealed record SessionMemoryDraftRequest(
     string SessionId,
@@ -685,6 +809,39 @@ public sealed record SessionMemoryDraftRequest(
     string? Transcript = null,
     IReadOnlyList<string>? PlayerMessages = null);
 
+public sealed record SessionMemoryEvidence(
+    string Kind,
+    string Reference,
+    string Detail);
+
+public sealed record SessionRecapDraft(
+    string Title,
+    string ShortText,
+    string LongText,
+    IReadOnlyList<string> Highlights,
+    IReadOnlyList<SessionMemoryEvidence> Evidence,
+    string DraftState,
+    string ProposedCanonTarget);
+
+public sealed record SessionUnresolvedThreadDraft(
+    string ThreadId,
+    string Title,
+    string Summary,
+    string Status,
+    int MentionCount,
+    IReadOnlyList<SessionMemoryEvidence> Evidence,
+    string DraftState,
+    string ProposedCanonTarget);
+
+public sealed record SessionTimelineDraftEntry(
+    string EntryId,
+    string Summary,
+    DateTimeOffset? AtUtc,
+    string SourceKind,
+    IReadOnlyList<SessionMemoryEvidence> Evidence,
+    string DraftState,
+    string ProposedCanonTarget);
+
 public sealed record SessionMemoryDraftResult(
     string SessionId,
     string? SceneId,
@@ -692,6 +849,10 @@ public sealed record SessionMemoryDraftResult(
     IReadOnlyList<string> UnresolvedHooks,
     IReadOnlyList<string> TimelineDrafts,
     IReadOnlyList<string> RelationshipChanges,
+    SessionRecapDraft RecapDraft,
+    IReadOnlyList<SessionUnresolvedThreadDraft> UnresolvedThreadDrafts,
+    IReadOnlyList<SessionTimelineDraftEntry> TimelineEntries,
+    IReadOnlyList<string> ProposedCanonTargets,
     double Confidence,
     DateTimeOffset GeneratedAtUtc);
 
@@ -701,12 +862,21 @@ public sealed record PersonaMemoryCard(
     string RelationshipState,
     string EpisodicMemory,
     string HiddenPlotMemory,
-    DateTimeOffset UpdatedAtUtc);
+    DateTimeOffset UpdatedAtUtc,
+    string? CardId = null,
+    string? LocationId = null,
+    string? Location = null,
+    IReadOnlyList<string>? SceneIds = null,
+    IReadOnlyList<string>? SessionContextTags = null);
 
 public sealed record PersonaMemoryResult(
-    string PersonaId,
+    string SessionId,
     IReadOnlyList<PersonaMemoryCard> Cards,
-    int Retrieved);
+    int Retrieved,
+    string? PersonaId = null,
+    string? LocationId = null,
+    string? Location = null,
+    IReadOnlyList<string>? SessionContext = null);
 
 public sealed record LoreChunk(
     string ChunkId,

@@ -4,12 +4,12 @@ namespace Chummer.Run.AI.Services.Spider;
 
 public interface IDirectorPolicyEngine
 {
-    PolicyDecision Decide(SpiderObservation observation, FastSignal? signal, string? sceneRevision = null);
+    PolicyDecision Decide(SpiderObservation observation, FastSignal? signal, SpiderDeepAnalysis? deepAnalysis = null, string? sceneRevision = null);
 }
 
 public sealed class DirectorPolicyEngine : IDirectorPolicyEngine
 {
-    public PolicyDecision Decide(SpiderObservation observation, FastSignal? signal, string? sceneRevision = null)
+    public PolicyDecision Decide(SpiderObservation observation, FastSignal? signal, SpiderDeepAnalysis? deepAnalysis = null, string? sceneRevision = null)
     {
         if (signal is null || !signal.Escalate)
         {
@@ -25,44 +25,69 @@ public sealed class DirectorPolicyEngine : IDirectorPolicyEngine
                 Tags: ["scene-safe"],
                 SuggestedActions:
                 [
-                    new SpiderTacticalAction("mute-1m", "Mute 1m", "Keep Spider silent unless a stronger signal arrives.")
-                ]);
+                    new SpiderTacticalAction("mute-1m", "Mute 1m", "Keep Spider silent unless a stronger signal arrives.", "mute", false, "hide-current", "spider.feed.muted")
+                ],
+                DecisionTier: "fast");
         }
 
         var payload = observation.Payload ?? string.Empty;
-        var tags = BuildTags(payload, signal);
-        var suggestedActions = BuildSuggestedActions(payload, sceneRevision);
-        var evidence = BuildEvidence(observation, sceneRevision, signal, tags);
-        var level = signal.Confidence >= 85
+        var baseTags = BuildTags(payload, signal);
+        var tags = MergeTags(baseTags, deepAnalysis?.Tags);
+        var suggestedActions = MergeActions(
+            BuildSuggestedActions(payload, sceneRevision),
+            deepAnalysis?.SuggestedActions);
+        var evidence = MergeEvidence(
+            BuildEvidence(observation, sceneRevision, signal, baseTags),
+            deepAnalysis?.Evidence);
+        var level = deepAnalysis is null
+            ? signal.Confidence >= 85
             ? InterruptionLevel.High
             : signal.Confidence >= 65
                 ? InterruptionLevel.Tactical
                 : signal.Confidence >= 45
                     ? InterruptionLevel.Low
-                    : InterruptionLevel.Off;
+                    : InterruptionLevel.Off
+            : MaxLevel(
+                deepAnalysis.RecommendedInterruptionLevel,
+                signal.Confidence >= 85
+                    ? InterruptionLevel.High
+                    : signal.Confidence >= 65
+                        ? InterruptionLevel.Tactical
+                        : signal.Confidence >= 45
+                            ? InterruptionLevel.Low
+                            : InterruptionLevel.Off);
 
         var shouldDeliver = level is not InterruptionLevel.Off;
-        var cardKind = DetermineCardKind(tags);
-        var cardTitle = BuildCardTitle(tags, sceneRevision);
+        var cardKind = string.IsNullOrWhiteSpace(deepAnalysis?.RecommendedCardKind)
+            ? DetermineCardKind(tags)
+            : deepAnalysis.RecommendedCardKind;
+        var cardTitle = string.IsNullOrWhiteSpace(deepAnalysis?.RecommendedCardTitle)
+            ? BuildCardTitle(tags, sceneRevision)
+            : deepAnalysis.RecommendedCardTitle;
         var nextAction = shouldDeliver
             ? $"deliver tactical card for scene={sceneRevision ?? "unknown"}"
             : "observe only";
         var expireAfter = signal.Confidence >= 65
             ? TimeSpan.FromMinutes(1)
             : TimeSpan.FromMinutes(3);
+        var rationale = deepAnalysis is null
+            ? $"Fast signal '{signal.Signal}' confidence={signal.Confidence}."
+            : $"{deepAnalysis.Summary} Fast signal '{signal.Signal}' confidence={signal.Confidence}.";
 
         return new PolicyDecision(
             SessionId: observation.SessionId,
             Action: nextAction,
             InterruptionLevel: level,
-            Rationale: $"Fast signal '{signal.Signal}' confidence={signal.Confidence}.",
+            Rationale: rationale,
             ShouldDeliver: shouldDeliver,
             ExpireAfter: expireAfter,
             CardKind: cardKind,
             CardTitle: cardTitle,
             Tags: tags,
             SuggestedActions: suggestedActions,
-            Evidence: evidence);
+            Evidence: evidence,
+            DecisionTier: deepAnalysis is null ? "fast" : "deep",
+            DeepAnalysis: deepAnalysis);
     }
 
     private static string DetermineCardKind(IReadOnlyList<string> tags)
@@ -149,8 +174,8 @@ public sealed class DirectorPolicyEngine : IDirectorPolicyEngine
     {
         var actions = new List<SpiderTacticalAction>
         {
-            new("pin-card", "Pin", "Keep this card visible on the GM ops board."),
-            new("snooze-2m", "Snooze 2m", "Hide this card briefly unless a stronger revision arrives.")
+            new("pin-card", "Pin", "Keep this card visible on the GM ops board.", "pin", false, "annotate-current", "pin.updated"),
+            new("snooze-2m", "Snooze 2m", "Hide this card briefly unless a stronger revision arrives.", "snooze", false, "hide-current", "spider.card.snoozed")
         };
 
         if (payload.Contains("god", StringComparison.OrdinalIgnoreCase)
@@ -159,7 +184,11 @@ public sealed class DirectorPolicyEngine : IDirectorPolicyEngine
             actions.Add(new SpiderTacticalAction(
                 "prep-matrix-exit",
                 "Prep exit",
-                $"Flag a matrix disengage option for {(string.IsNullOrWhiteSpace(sceneRevision) ? "the scene" : sceneRevision)}."));
+                $"Flag a matrix disengage option for {(string.IsNullOrWhiteSpace(sceneRevision) ? "the scene" : sceneRevision)}.",
+                "matrix-exit",
+                false,
+                "queue-follow-up",
+                "spider.action.matrix-exit-prep"));
         }
 
         if (payload.Contains("alarm", StringComparison.OrdinalIgnoreCase)
@@ -168,7 +197,11 @@ public sealed class DirectorPolicyEngine : IDirectorPolicyEngine
             actions.Add(new SpiderTacticalAction(
                 "reveal-threat",
                 "Reveal threat",
-                "Queue a player-safe reveal card or screen prompt for the active threat."));
+                "Queue a player-safe reveal card or screen prompt for the active threat.",
+                "player-reveal",
+                true,
+                "queue-follow-up",
+                "spider.action.threat-reveal"));
         }
 
         return actions;
@@ -213,5 +246,43 @@ public sealed class DirectorPolicyEngine : IDirectorPolicyEngine
         }
 
         return evidence;
+    }
+
+    private static IReadOnlyList<string> MergeTags(
+        IReadOnlyList<string> tags,
+        IReadOnlyList<string>? additionalTags)
+    {
+        return tags
+            .Concat(additionalTags ?? Array.Empty<string>())
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(tag => tag, StringComparer.Ordinal)
+            .ToArray();
+    }
+
+    private static IReadOnlyList<SpiderTacticalAction> MergeActions(
+        IReadOnlyList<SpiderTacticalAction> actions,
+        IReadOnlyList<SpiderTacticalAction>? additionalActions)
+    {
+        return actions
+            .Concat(additionalActions ?? Array.Empty<SpiderTacticalAction>())
+            .GroupBy(action => action.ActionId, StringComparer.Ordinal)
+            .Select(group => group.First())
+            .ToArray();
+    }
+
+    private static IReadOnlyList<EvidencePointer> MergeEvidence(
+        IReadOnlyList<EvidencePointer> evidence,
+        IReadOnlyList<EvidencePointer>? additionalEvidence)
+    {
+        return evidence
+            .Concat(additionalEvidence ?? Array.Empty<EvidencePointer>())
+            .GroupBy(pointer => $"{pointer.Kind}:{pointer.Reference}", StringComparer.Ordinal)
+            .Select(group => group.First())
+            .ToArray();
+    }
+
+    private static InterruptionLevel MaxLevel(InterruptionLevel left, InterruptionLevel right)
+    {
+        return (InterruptionLevel)Math.Max((int)left, (int)right);
     }
 }
