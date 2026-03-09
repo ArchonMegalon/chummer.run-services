@@ -158,6 +158,20 @@ services:
       - ./Docker/Downloads:/app/downloads:ro
     ports:
       - "${CHUMMER_PORTAL_PORT:-8091}:8080"
+  chummer-run-cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: chummer-run-cloudflared
+    depends_on:
+      - chummer-portal
+    profiles: ["portal"]
+    restart: unless-stopped
+    env_file:
+      - cloudflared.env
+    entrypoint:
+      - /bin/sh
+      - -lc
+    command:
+      - exec cloudflared tunnel --no-autoupdate run --token "$$CHUMMER_RUN_CF_TUNNEL_TOKEN"
   chummer-tests:
     image: chummer-tests:local
     build:

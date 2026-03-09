@@ -9,6 +9,8 @@
 .env
 .env.*
 !.env.example
+cloudflared.env
+cloudflared.env.*
 
 # User-specific files (MonoDevelop/Xamarin Studio)
 *.userprefs

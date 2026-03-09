@@ -1,4 +1,4 @@
-mode: prepend
+mode: append
 items:
 - Add milestone mapping or executable queue work for The `chummer-hub-registry` split
   is not yet materialized as its own repo/package boundary around catalog, publication,
@@ -17,3 +17,16 @@ items:
   memory, media, docs, and AI gateway surfaces.
 - Keep registry, relay, Spider, media, and identity in the hosted repo and move legacy
   app/tooling surfaces into a separate legacy or interoperability boundary.
+- Add milestone mapping or executable queue work for Contract reset and relay/runtime
+  alignment are not yet represented as explicit Hub milestones..
+- Finish milestone coverage modeling for hub so ETA and completion truth are no longer
+  partial.
+- Add milestone mapping or executable queue work for Additional Hub milestone families
+  beyond the current queued work remain unmaterialized..
+- Add milestone mapping or executable queue work for Group-level asset review and
+  publication seams still need explicit milestone mapping..
+- Add milestone mapping or executable queue work for The `chummer-media-factory` split
+  is not yet materialized as a render-only asset/job boundary separated from orchestration
+  and narrative-authoring DTOs..
+- Add milestone mapping or executable queue work for Legacy desktop/tooling clutter
+  still shares the run-services repo root with hosted-service code..
