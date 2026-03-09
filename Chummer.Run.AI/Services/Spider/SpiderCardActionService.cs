@@ -81,12 +81,14 @@ public sealed class SpiderCardActionService : ISpiderCardActionService
         await _ledger.MergeEventsAsync(
             new[]
             {
-                new SessionOverlayEventDto(
+                new SessionEventEnvelope(
                     request.SessionId,
                     request.SceneId,
                     auditEventType,
                     $"message:{messageId}|action:{action.ActionId}|semantic:{action.Semantic}|actor:{request.RequestedBy}|scene-revision:{request.SceneRevision}|notes:{request.Notes ?? string.Empty}",
                     now,
+                    auditEventId,
+                    request.SceneRevision,
                     auditEventId)
             },
             cancellationToken);

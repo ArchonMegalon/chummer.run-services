@@ -179,7 +179,7 @@ public sealed class SpiderController : ControllerBase
         string sceneId,
         string sceneRevision,
         PolicyDecision decision,
-        SessionRuntimeBundleResponse bundle)
+        SessionRuntimeBundleDto bundle)
     {
         var now = DateTimeOffset.UtcNow;
         return new SpiderTacticalCard(

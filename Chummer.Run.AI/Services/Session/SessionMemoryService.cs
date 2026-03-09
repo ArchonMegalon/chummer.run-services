@@ -165,7 +165,7 @@ public sealed class SessionMemoryService : ISessionMemoryService
     }
 
     private static IReadOnlyList<SessionUnresolvedThreadDraft> BuildUnresolvedThreadDrafts(
-        IReadOnlyList<SessionOverlayEventDto> events,
+        IReadOnlyList<SessionEventEnvelope> events,
         IReadOnlyList<TranscriptSignal> transcriptLines)
     {
         var drafts = new Dictionary<string, ThreadAccumulator>(StringComparer.Ordinal);
@@ -223,7 +223,7 @@ public sealed class SessionMemoryService : ISessionMemoryService
     }
 
     private static IReadOnlyList<SessionTimelineDraftEntry> BuildTimelineEntries(
-        IReadOnlyList<SessionOverlayEventDto> events,
+        IReadOnlyList<SessionEventEnvelope> events,
         IReadOnlyList<TranscriptSignal> transcriptLines)
     {
         var entries = new List<SessionTimelineDraftEntry>(events.Count + transcriptLines.Count);
@@ -263,7 +263,7 @@ public sealed class SessionMemoryService : ISessionMemoryService
     }
 
     private static IReadOnlyList<SessionRelationshipChangeDraft> BuildRelationshipChangeDrafts(
-        IReadOnlyList<SessionOverlayEventDto> events,
+        IReadOnlyList<SessionEventEnvelope> events,
         IReadOnlyList<TranscriptSignal> transcriptLines)
     {
         var drafts = new Dictionary<string, RelationshipAccumulator>(StringComparer.Ordinal);
@@ -391,7 +391,7 @@ public sealed class SessionMemoryService : ISessionMemoryService
     }
 
     private static SessionRecapDraft BuildRecapDraft(
-        IReadOnlyList<SessionOverlayEventDto> events,
+        IReadOnlyList<SessionEventEnvelope> events,
         IReadOnlyList<TranscriptSignal> transcriptLines,
         IReadOnlyList<SessionUnresolvedThreadDraft> unresolvedDrafts,
         string targetScene)

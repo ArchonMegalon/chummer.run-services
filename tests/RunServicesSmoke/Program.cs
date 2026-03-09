@@ -501,18 +501,24 @@ async Task VerifySessionWorkflowAsync()
 
     var merge = await ledger.MergeEventsAsync(new[]
     {
-        new SessionOverlayEventDto("session_demo", "scene_01", "relationship.shift", "trust increased", now.AddSeconds(4), "evt_02"),
-        new SessionOverlayEventDto("session_demo", "scene_01", "objective.unresolved", "unresolved lead", now, "evt_01"),
-        new SessionOverlayEventDto("session_demo", "scene_01", "objective.unresolved", "unresolved lead", now, "evt_01"),
-        new SessionOverlayEventDto("session_demo", "scene_02", "objective.unresolved", "wrong scene", now.AddSeconds(9), "evt_03")
+        new SessionEventEnvelope("session_demo", "scene_01", "relationship.shift", "trust increased", now.AddSeconds(4), "evt_02", "rev-01", "evt_02"),
+        new SessionEventEnvelope("session_demo", "scene_01", "objective.unresolved", "unresolved lead", now, "evt_01", "rev-01", "evt_01"),
+        new SessionEventEnvelope("session_demo", "scene_01", "objective.unresolved", "unresolved lead", now, "evt_01", "rev-01", "evt_01"),
+        new SessionEventEnvelope("session_demo", "scene_02", "objective.unresolved", "wrong scene", now.AddSeconds(9), "evt_03", "rev-02", "evt_03")
     });
     var projection = merge.Projection;
 
     Assert(merge.AcceptedEvents == 2, "session relay should accept only new events for the matching scene");
     Assert(merge.DuplicateEvents == 1, "session relay should report duplicate event ids");
     Assert(merge.IgnoredEvents == 1, "session relay should ignore cross-scene payloads");
+    Assert(merge.Diagnostics.ContractFamily == "session_events_vnext", "session relay should report canonical contract diagnostics");
+    Assert(merge.Diagnostics.SubmittedEvents == 4, "session relay diagnostics should preserve submit counts");
+    Assert(merge.Diagnostics.Converged, "session relay diagnostics should report convergence after dedupe");
     Assert(projection.Version == 2, "session ledger should deduplicate repeated event ids");
     Assert(projection.Events[0].EventId == "evt_01", "session ledger should order events chronologically");
+    Assert(projection.ContractFamily == "session_events_vnext", "session projections should advertise the canonical event contract family");
+    Assert(projection.Events.All(evt => evt.ContractFamily == "session_events_vnext"), "session events should use the canonical envelope family");
+    Assert(projection.Events.All(evt => evt.IdempotencyKey == evt.EventId), "session relay should preserve idempotency keys on the canonical envelope");
     Assert(!string.IsNullOrWhiteSpace(projection.ProjectionFingerprint) && projection.ProjectionFingerprint != "empty", "session projections should expose a stable fingerprint");
 
     var bundle = runtimeBundles.ResolveBundle("session_demo", "scene_01");
@@ -525,6 +531,8 @@ async Task VerifySessionWorkflowAsync()
     Assert(bundle.OfflineCapable, "runtime bundle should advertise offline-capable delivery");
     Assert(bundle.CollaborationMode == "local-first", "runtime bundle should advertise local-first collaboration");
     Assert(bundle.SupportedExchangeFormats.Contains("foundry-vtt.scene-ledger.v1"), "runtime bundle should advertise stable exchange seams");
+    Assert(bundle.ContractFamily == "runtime_dtos_vnext", "runtime bundle should advertise the canonical runtime DTO family");
+    Assert(bundle.RuntimeDtoKind == "session-runtime-bundle", "runtime bundle should advertise its DTO kind");
 
     var cachedBundle = runtimeBundles.ResolveBundle("session_demo", "scene_01");
     Assert(cachedBundle.GeneratedAtUtc == bundle.GeneratedAtUtc, "runtime bundle timestamps should remain stable while the projection is unchanged");
@@ -563,8 +571,8 @@ void VerifySpiderWorkflow()
     var runtimeBundles = new SessionRuntimeBundleService(ledger);
     ledger.MergeEventsAsync(new[]
     {
-        new SessionOverlayEventDto("session_spider", "dockside", "matrix.heat", "overwatch building", DateTimeOffset.UtcNow, "evt_heat"),
-        new SessionOverlayEventDto("session_spider", "dockside", "security.drone", "drone response converging", DateTimeOffset.UtcNow.AddSeconds(1), "evt_drone")
+        new SessionEventEnvelope("session_spider", "dockside", "matrix.heat", "overwatch building", DateTimeOffset.UtcNow, "evt_heat", "rev-7", "evt_heat"),
+        new SessionEventEnvelope("session_spider", "dockside", "security.drone", "drone response converging", DateTimeOffset.UtcNow.AddSeconds(1), "evt_drone", "rev-7", "evt_drone")
     }).GetAwaiter().GetResult();
 
     var configuration = new ConfigurationBuilder().AddInMemoryCollection().Build();
@@ -684,6 +692,8 @@ void VerifySpiderWorkflow()
     var actionEvents = ledger.GetEvents("session_spider", "dockside");
     Assert(actionEvents.Any(evt => evt.EventType == "spider.action.matrix-exit-prep"), "spider actions should write audit events into the session ledger");
     Assert(actionEvents.Any(evt => evt.EventType == "spider.action.threat-reveal"), "approved reveal actions should become auditable session events");
+    Assert(actionEvents.Where(evt => evt.EventType.StartsWith("spider.action.", StringComparison.Ordinal)).All(evt => evt.ContractFamily == "session_events_vnext"), "spider audit events should use the canonical envelope");
+    Assert(actionEvents.Where(evt => evt.EventType.StartsWith("spider.action.", StringComparison.Ordinal)).All(evt => evt.SceneRevision == "rev-7"), "spider audit events should preserve scene revision identity");
 
     var actionMessages = outbox.GetForScene("session_spider", "dockside", "rev-7");
     Assert(actionMessages.Count == 3, "spider action follow-ups should stay inside the scene outbox flow");
@@ -825,19 +835,23 @@ async Task VerifyCreativeWorkflowAsync()
 
     await ledger.MergeEventsAsync(new[]
     {
-        new SessionOverlayEventDto(
+        new SessionEventEnvelope(
             "session_demo",
             "scene_01",
             "threat.alert",
             "Knight Errant patrols converged on the Tacoma docks after a grid flicker.",
             DateTimeOffset.UtcNow.AddMinutes(-7),
+            "news_evt_01",
+            "rev-news",
             "news_evt_01"),
-        new SessionOverlayEventDto(
+        new SessionEventEnvelope(
             "session_demo",
             "scene_01",
             "fallout.thread",
             "The commlink courier is still missing after the handoff.",
             DateTimeOffset.UtcNow.AddMinutes(-4),
+            "news_evt_02",
+            "rev-news",
             "news_evt_02")
     });
 

@@ -23,8 +23,8 @@ public sealed class SessionController : ControllerBase
     }
 
     [HttpPost("events")]
-    [ProducesResponseType<SessionRelayMergeResult>(StatusCodes.Status200OK)]
-    public async Task<ActionResult<SessionRelayMergeResult>> SubmitEvents([FromBody] IReadOnlyList<SessionOverlayEventDto>? events, CancellationToken cancellationToken)
+    [ProducesResponseType<SessionRelayMergeResponse>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<SessionRelayMergeResponse>> SubmitEvents([FromBody] IReadOnlyList<SessionEventEnvelope>? events, CancellationToken cancellationToken)
     {
         if (events is null || events.Count == 0)
         {
@@ -36,8 +36,8 @@ public sealed class SessionController : ControllerBase
     }
 
     [HttpGet("events/{sessionId}/{sceneId}")]
-    [ProducesResponseType<SessionDeltaProjection>(StatusCodes.Status200OK)]
-    public ActionResult<SessionDeltaProjection> GetEvents([FromRoute] string sessionId, [FromRoute] string sceneId)
+    [ProducesResponseType<SessionEventProjectionDto>(StatusCodes.Status200OK)]
+    public ActionResult<SessionEventProjectionDto> GetEvents([FromRoute] string sessionId, [FromRoute] string sceneId)
     {
         if (string.IsNullOrWhiteSpace(sessionId) || string.IsNullOrWhiteSpace(sceneId))
         {
@@ -60,8 +60,8 @@ public sealed class SessionController : ControllerBase
     }
 
     [HttpGet("runtime-bundle/{sessionId}/{sceneId}")]
-    [ProducesResponseType<SessionRuntimeBundleResponse>(StatusCodes.Status200OK)]
-    public ActionResult<SessionRuntimeBundleResponse> GetRuntimeBundle(
+    [ProducesResponseType<SessionRuntimeBundleDto>(StatusCodes.Status200OK)]
+    public ActionResult<SessionRuntimeBundleDto> GetRuntimeBundle(
         [FromRoute] string sessionId,
         [FromRoute] string sceneId)
     {

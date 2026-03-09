@@ -12,7 +12,7 @@ public interface ISpiderDeepIngestionService
         FastSignal signal,
         string sceneId,
         string sceneRevision,
-        SessionRuntimeBundleResponse bundle,
+        SessionRuntimeBundleDto bundle,
         CancellationToken cancellationToken);
 }
 
@@ -37,7 +37,7 @@ public sealed class SpiderDeepIngestionService : ISpiderDeepIngestionService
         FastSignal signal,
         string sceneId,
         string sceneRevision,
-        SessionRuntimeBundleResponse bundle,
+        SessionRuntimeBundleDto bundle,
         CancellationToken cancellationToken)
     {
         if (!signal.Escalate)
@@ -74,8 +74,8 @@ public sealed class SpiderDeepIngestionService : ISpiderDeepIngestionService
         FastSignal signal,
         string sceneId,
         string sceneRevision,
-        SessionRuntimeBundleResponse bundle,
-        IReadOnlyList<SessionOverlayEventDto> events,
+        SessionRuntimeBundleDto bundle,
+        IReadOnlyList<SessionEventEnvelope> events,
         IReadOnlyList<EvidencePointer> evidence,
         CancellationToken cancellationToken)
     {
@@ -109,8 +109,8 @@ public sealed class SpiderDeepIngestionService : ISpiderDeepIngestionService
         SpiderObservation observation,
         FastSignal signal,
         string sceneRevision,
-        SessionRuntimeBundleResponse bundle,
-        IReadOnlyList<SessionOverlayEventDto> events)
+        SessionRuntimeBundleDto bundle,
+        IReadOnlyList<SessionEventEnvelope> events)
     {
         var evidence = new List<EvidencePointer>
         {
@@ -151,8 +151,8 @@ public sealed class SpiderDeepIngestionService : ISpiderDeepIngestionService
     private static IReadOnlyList<string> BuildTags(
         SpiderObservation observation,
         FastSignal signal,
-        SessionRuntimeBundleResponse bundle,
-        IReadOnlyList<SessionOverlayEventDto> events)
+        SessionRuntimeBundleDto bundle,
+        IReadOnlyList<SessionEventEnvelope> events)
     {
         var tags = new HashSet<string>(StringComparer.Ordinal);
         var payload = observation.Payload ?? string.Empty;
@@ -258,10 +258,10 @@ public sealed class SpiderDeepIngestionService : ISpiderDeepIngestionService
 
     private static string BuildSummary(
         FastSignal signal,
-        SessionRuntimeBundleResponse bundle,
+        SessionRuntimeBundleDto bundle,
         GatewayInvocation route,
         IReadOnlyList<string> tags,
-        IReadOnlyList<SessionOverlayEventDto> events)
+        IReadOnlyList<SessionEventEnvelope> events)
     {
         var eventSummary = events.Count == 0
             ? "no prior ledger events"
@@ -277,7 +277,7 @@ public sealed class SpiderDeepIngestionService : ISpiderDeepIngestionService
         return $"{observation.Source} observed '{observation.Payload}' at {observation.ObservedAtUtc:O} with fast signal {signal.Signal} ({signal.Confidence}).";
     }
 
-    private static string BuildEventDigest(IReadOnlyList<SessionOverlayEventDto> events)
+    private static string BuildEventDigest(IReadOnlyList<SessionEventEnvelope> events)
     {
         if (events.Count == 0)
         {
@@ -293,7 +293,7 @@ public sealed class SpiderDeepIngestionService : ISpiderDeepIngestionService
     private static InterruptionLevel RecommendInterruptionLevel(
         FastSignal signal,
         IReadOnlyList<string> tags,
-        IReadOnlyList<SessionOverlayEventDto> events)
+        IReadOnlyList<SessionEventEnvelope> events)
     {
         if (signal.Confidence >= 90 || tags.Contains("urgent", StringComparer.Ordinal))
         {

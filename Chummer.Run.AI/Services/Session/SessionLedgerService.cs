@@ -7,34 +7,35 @@ namespace Chummer.Run.AI.Services.Session;
 
 public interface ISessionLedgerService
 {
-    Task<SessionRelayMergeResult> MergeEventsAsync(IReadOnlyList<SessionOverlayEventDto> events, CancellationToken cancellationToken = default);
-    SessionDeltaProjection GetProjection(string sessionId, string sceneId);
-    IReadOnlyList<SessionOverlayEventDto> GetEvents(string sessionId, string sceneId);
+    Task<SessionRelayMergeResponse> MergeEventsAsync(IReadOnlyList<SessionEventEnvelope> events, CancellationToken cancellationToken = default);
+    SessionEventProjectionDto GetProjection(string sessionId, string sceneId);
+    IReadOnlyList<SessionEventEnvelope> GetEvents(string sessionId, string sceneId);
 }
 
 public sealed class SessionLedgerService : ISessionLedgerService
 {
     private sealed class SceneState
     {
-        public List<SessionOverlayEventDto> Events { get; set; } = new();
+        public List<SessionEventEnvelope> Events { get; set; } = new();
     }
 
     private readonly ConcurrentDictionary<string, SceneState> _states = new();
 
-    public Task<SessionRelayMergeResult> MergeEventsAsync(IReadOnlyList<SessionOverlayEventDto> events, CancellationToken cancellationToken = default)
+    public Task<SessionRelayMergeResponse> MergeEventsAsync(IReadOnlyList<SessionEventEnvelope> events, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (events.Count == 0)
         {
             return Task.FromResult(
-                new SessionRelayMergeResult(
+                new SessionRelayMergeResponse(
                     SessionId: string.Empty,
                     SceneId: string.Empty,
                     AcceptedEvents: 0,
                     DuplicateEvents: 0,
                     IgnoredEvents: 0,
-                    Projection: BuildProjection(string.Empty, string.Empty, Array.Empty<SessionOverlayEventDto>()),
-                    MergedAtUtc: DateTimeOffset.UtcNow));
+                    Projection: BuildProjection(string.Empty, string.Empty, Array.Empty<SessionEventEnvelope>()),
+                    MergedAtUtc: DateTimeOffset.UtcNow,
+                    Diagnostics: BuildDiagnostics(string.Empty, string.Empty, 0, 0, 0, 0, "empty", false)));
         }
 
         var firstEvent = events[0];
@@ -46,14 +47,15 @@ public sealed class SessionLedgerService : ISessionLedgerService
         var ignoredEvents = events.Count - filteredEvents.Count;
         if (filteredEvents.Count == 0)
         {
-            return Task.FromResult(new SessionRelayMergeResult(
+            return Task.FromResult(new SessionRelayMergeResponse(
                 SessionId: firstEvent.SessionId,
                 SceneId: firstEvent.SceneId,
                 AcceptedEvents: 0,
                 DuplicateEvents: 0,
                 IgnoredEvents: ignoredEvents,
-                Projection: BuildProjection(firstEvent.SessionId, firstEvent.SceneId, Array.Empty<SessionOverlayEventDto>()),
-                MergedAtUtc: DateTimeOffset.UtcNow));
+                Projection: BuildProjection(firstEvent.SessionId, firstEvent.SceneId, Array.Empty<SessionEventEnvelope>()),
+                MergedAtUtc: DateTimeOffset.UtcNow,
+                Diagnostics: BuildDiagnostics(firstEvent.SessionId, firstEvent.SceneId, events.Count, 0, 0, ignoredEvents, "empty", false)));
         }
 
         var key = ComposeKey(firstEvent.SessionId, firstEvent.SceneId);
@@ -85,29 +87,38 @@ public sealed class SessionLedgerService : ISessionLedgerService
             sceneState.Events.AddRange(ordered);
 
             var projection = BuildProjection(firstEvent.SessionId, firstEvent.SceneId, ordered);
-            return Task.FromResult(new SessionRelayMergeResult(
+            return Task.FromResult(new SessionRelayMergeResponse(
                 SessionId: firstEvent.SessionId,
                 SceneId: firstEvent.SceneId,
                 AcceptedEvents: acceptedEvents,
                 DuplicateEvents: duplicateEvents,
                 IgnoredEvents: ignoredEvents,
                 Projection: projection,
-                MergedAtUtc: projection.GeneratedAtUtc));
+                MergedAtUtc: projection.GeneratedAtUtc,
+                Diagnostics: BuildDiagnostics(
+                    firstEvent.SessionId,
+                    firstEvent.SceneId,
+                    events.Count,
+                    acceptedEvents,
+                    duplicateEvents,
+                    ignoredEvents,
+                    projection.ProjectionFingerprint,
+                    acceptedEvents + duplicateEvents == filteredEvents.Count)));
         }
     }
 
-    public SessionDeltaProjection GetProjection(string sessionId, string sceneId)
+    public SessionEventProjectionDto GetProjection(string sessionId, string sceneId)
     {
         var events = GetEvents(sessionId, sceneId);
         return BuildProjection(sessionId, sceneId, events);
     }
 
-    public IReadOnlyList<SessionOverlayEventDto> GetEvents(string sessionId, string sceneId)
+    public IReadOnlyList<SessionEventEnvelope> GetEvents(string sessionId, string sceneId)
     {
         var key = ComposeKey(sessionId, sceneId);
         if (!_states.TryGetValue(key, out var sceneState))
         {
-            return Array.Empty<SessionOverlayEventDto>();
+            return Array.Empty<SessionEventEnvelope>();
         }
 
         lock (sceneState)
@@ -119,12 +130,12 @@ public sealed class SessionLedgerService : ISessionLedgerService
     private static string ComposeKey(string sessionId, string sceneId) =>
         $"{sessionId}::{sceneId}";
 
-    private static SessionDeltaProjection BuildProjection(
+    private static SessionEventProjectionDto BuildProjection(
         string sessionId,
         string sceneId,
-        IReadOnlyList<SessionOverlayEventDto> events)
+        IReadOnlyList<SessionEventEnvelope> events)
     {
-        return new SessionDeltaProjection(
+        return new SessionEventProjectionDto(
             SessionId: sessionId,
             SceneId: sceneId,
             Version: events.Count,
@@ -133,7 +144,29 @@ public sealed class SessionLedgerService : ISessionLedgerService
             Events: events.ToArray());
     }
 
-    private static string ComputeEventFingerprint(IReadOnlyList<SessionOverlayEventDto> events)
+    private static SessionRelayConvergenceDiagnostics BuildDiagnostics(
+        string sessionId,
+        string sceneId,
+        int submittedEvents,
+        int acceptedEvents,
+        int duplicateEvents,
+        int ignoredEvents,
+        string projectionFingerprint,
+        bool converged)
+    {
+        return new SessionRelayConvergenceDiagnostics(
+            ContractFamily: "session_events_vnext",
+            SubmittedEvents: submittedEvents,
+            AcceptedEvents: acceptedEvents,
+            DuplicateEvents: duplicateEvents,
+            IgnoredEvents: ignoredEvents,
+            SceneIdentity: $"{sessionId}:{sceneId}",
+            ProjectionFingerprint: projectionFingerprint,
+            Converged: converged,
+            EvaluatedAtUtc: DateTimeOffset.UtcNow);
+    }
+
+    private static string ComputeEventFingerprint(IReadOnlyList<SessionEventEnvelope> events)
     {
         if (events.Count == 0)
         {

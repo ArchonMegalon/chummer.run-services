@@ -1,0 +1,6 @@
+mode: append
+items:
+  - Canonicalize session relay and hosted runtime DTO consumption against shared session_events_vnext and runtime_dtos_vnext contracts.
+  - Own Hub, approval, publication, media, and transcription contract families in run-services packages and isolate legacy compatibility shims behind adapters.
+  - Add repo-owned verification coverage for relay, publication, approval, media, and contract-compatibility surfaces instead of relying on thin smoke coverage.
+  - Materialize additional Hub milestone families and lockstep blockers into executable backlog items tied to the Chummer program group.

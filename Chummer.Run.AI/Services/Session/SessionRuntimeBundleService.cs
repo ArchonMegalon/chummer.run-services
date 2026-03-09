@@ -5,7 +5,7 @@ namespace Chummer.Run.AI.Services.Session;
 
 public interface ISessionRuntimeBundleService
 {
-    SessionRuntimeBundleResponse ResolveBundle(string sessionId, string sceneId);
+    SessionRuntimeBundleDto ResolveBundle(string sessionId, string sceneId);
 }
 
 public sealed class SessionRuntimeBundleService : ISessionRuntimeBundleService
@@ -38,11 +38,11 @@ public sealed class SessionRuntimeBundleService : ISessionRuntimeBundleService
         _ledger = ledger;
     }
 
-    public SessionRuntimeBundleResponse ResolveBundle(string sessionId, string sceneId)
+    public SessionRuntimeBundleDto ResolveBundle(string sessionId, string sceneId)
     {
         if (string.IsNullOrWhiteSpace(sessionId) || string.IsNullOrWhiteSpace(sceneId))
         {
-            return new SessionRuntimeBundleResponse(
+            return new SessionRuntimeBundleDto(
                 SessionId: sessionId ?? string.Empty,
                 SceneId: sceneId ?? string.Empty,
                 BundleVersion: "bundle-0",
@@ -82,7 +82,7 @@ public sealed class SessionRuntimeBundleService : ISessionRuntimeBundleService
                 SupportedExchangeFormats = DefaultSupportedExchangeFormats
             };
 
-            return new SessionRuntimeBundleResponse(
+            return new SessionRuntimeBundleDto(
                 SessionId: sessionId,
                 SceneId: sceneId,
                 BundleVersion: "bundle-empty",
@@ -137,7 +137,7 @@ public sealed class SessionRuntimeBundleService : ISessionRuntimeBundleService
                 return existing;
             });
 
-        return new SessionRuntimeBundleResponse(
+        return new SessionRuntimeBundleDto(
             SessionId: sessionId,
             SceneId: sceneId,
             BundleVersion: state.BundleVersion,
