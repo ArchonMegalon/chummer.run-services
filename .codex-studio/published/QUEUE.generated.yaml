@@ -1,14 +1,4 @@
-mode: append
+mode: replace
 items:
-  - Canonicalize session relay and hosted runtime DTO consumption against shared session_events_vnext and runtime_dtos_vnext contracts.
-  - Own Hub, approval, publication, media, and transcription contract families in run-services packages and isolate legacy compatibility shims behind adapters.
-  - Add repo-owned verification coverage for relay, publication, approval, media, and contract-compatibility surfaces instead of relying on thin smoke coverage.
-  - Materialize additional Hub milestone families and lockstep blockers into executable backlog items tied to the Chummer program group.
-  - Queue Milestone C1/C8 runtime-bundle issuance for session/mobile/offline heads as a Chummer program-group blocker.
-  - Queue Milestone C8 GM Ops Board, prep-asset, and reveal-surface delivery work as ops-first Hub backlog.
-  - Queue Milestone C8 interop/export contract families and round-trip provenance for character, NPC, session, encounter, and prep assets.
-  - Queue Milestone C8 offline-portable sync snapshot and reconciliation work for Hub/session collaboration surfaces.
-  - Queue Milestone C9 governed skill runtime delivery behind AI Gateway approval classes and tool adapters.
-  - Queue Hub publication audit-trail and moderation-timeline projections for operators.
-  - Queue Milestone C10 observability, idempotency, cost, and dead-letter projections for hosted pipelines.
-  - Queue Milestone C10 backup/restore drills and clean-room boundary verification for hosted Hub/session state.
+- Break the catch-all contract file into narrower hosted contract families for relay,
+  memory, media, docs, and AI gateway surfaces.
