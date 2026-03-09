@@ -1,5 +1,8 @@
-mode: append
+mode: prepend
 items:
+- Publish the canonical hosted play contract plane by defining `Chummer.Play.Contracts`
+  and splitting broad contract catch-alls into relay, registry, media, and gateway-owned
+  families.
 - Break the catch-all contract file into narrower hosted contract families for relay,
   memory, media, docs, and AI gateway surfaces.
 - Keep registry, relay, Spider, media, and identity in the hosted repo and move legacy
