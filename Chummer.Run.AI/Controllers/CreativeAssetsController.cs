@@ -52,6 +52,47 @@ public sealed class CreativeAssetsController : ControllerBase
         return Ok(result);
     }
 
+    [HttpGet("portrait-forge/{portraitDraftId}")]
+    [ProducesResponseType<PortraitForgeResult>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public ActionResult<PortraitForgeResult> GetPortraitDraft([FromRoute] string portraitDraftId)
+    {
+        var result = _portraitForge.Get(portraitDraftId);
+        return result is null ? NotFound() : Ok(result);
+    }
+
+    [HttpGet("portrait-forge/entity/{entityId}")]
+    [ProducesResponseType<IEnumerable<PortraitForgeResult>>(StatusCodes.Status200OK)]
+    public ActionResult<IEnumerable<PortraitForgeResult>> ListPortraitDrafts([FromRoute] string entityId)
+    {
+        return Ok(_portraitForge.ListForEntity(entityId));
+    }
+
+    [HttpPost("portrait-forge/{portraitDraftId}/approve")]
+    [ProducesResponseType<PortraitForgeResult>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<PortraitForgeResult>> ApprovePortraitDraft(
+        [FromRoute] string portraitDraftId,
+        [FromBody] PortraitApprovalRequest? request,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+        {
+            return BadRequest("Portrait approval request is required.");
+        }
+
+        try
+        {
+            var result = await _portraitForge.ApproveAsync(portraitDraftId, request, cancellationToken);
+            return result is null ? NotFound() : Ok(result);
+        }
+        catch (InvalidOperationException exception)
+        {
+            return Conflict(exception.Message);
+        }
+    }
+
     [HttpPost("packet-factory")]
     [ProducesResponseType<PacketFactoryResult>(StatusCodes.Status200OK)]
     public async Task<ActionResult<PacketFactoryResult>> CreatePacket([FromBody] PacketFactoryRequest? request, CancellationToken cancellationToken)
@@ -219,6 +260,22 @@ public sealed class CreativeAssetsController : ControllerBase
         }
 
         return Ok(await _routeCinemaService.GenerateAsync(request, cancellationToken));
+    }
+
+    [HttpGet("route-cinema/{routeCinemaId}")]
+    [ProducesResponseType<RouteCinemaResult>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public ActionResult<RouteCinemaResult> GetRouteCinema([FromRoute] string routeCinemaId)
+    {
+        var result = _routeCinemaService.Get(routeCinemaId);
+        return result is null ? NotFound() : Ok(result);
+    }
+
+    [HttpGet("route-cinema/campaign/{campaignId}")]
+    [ProducesResponseType<IEnumerable<RouteCinemaResult>>(StatusCodes.Status200OK)]
+    public ActionResult<IEnumerable<RouteCinemaResult>> ListRouteCinema([FromRoute] string campaignId)
+    {
+        return Ok(_routeCinemaService.List(campaignId));
     }
 
     [HttpPost("shadowfeed")]

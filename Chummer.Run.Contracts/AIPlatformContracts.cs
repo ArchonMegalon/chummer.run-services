@@ -39,7 +39,8 @@ public sealed record ProviderRouteRequest(
     string? SessionId = null,
     string? PreferredProvider = null,
     double Temperature = 0.25,
-    PromptLineage? PromptLineage = null);
+    PromptLineage? PromptLineage = null,
+    AiProvider? RequiredProvider = null);
 
 public sealed record ProviderRouteDecision(
     AiProvider Provider,
@@ -386,20 +387,49 @@ public sealed record PortraitForgeRequest(
     string EntityId,
     string Style,
     string? Notes = null,
-    bool AllowUnderscover = false);
+    bool AllowUnderscover = false,
+    string? RerollOfPortraitId = null);
 
 public sealed record PortraitVariant(
     string Variant,
-    string AssetId,
+    string JobId,
+    string? AssetId,
     string PromptLineage,
-    string? StyleToken = null);
+    string? StyleToken = null,
+    AssetApprovalState ApprovalState = AssetApprovalState.Draft,
+    AssetRetentionState RetentionState = AssetRetentionState.ApprovalPending,
+    bool IsCanonical = false);
+
+public sealed record PortraitReviewRecord(
+    string Action,
+    string Variant,
+    string? AssetId,
+    string Actor,
+    DateTimeOffset AtUtc,
+    string? Notes = null,
+    string? PreviousCanonicalPortraitId = null,
+    string? ResultingCanonicalPortraitId = null);
+
+public sealed record PortraitApprovalRequest(
+    string Variant,
+    string ApprovedBy,
+    string? Notes = null,
+    bool PinCanonical = true);
 
 public sealed record PortraitForgeResult(
+    string PortraitDraftId,
+    string PortraitIdentityId,
     string EntityId,
-    string CanonicalPortraitId,
+    string? CanonicalPortraitId,
+    string DraftState,
     IReadOnlyList<PortraitVariant> Variants,
     TimeSpan? CacheTtl,
-    double Confidence);
+    double Confidence,
+    DateTimeOffset CreatedAtUtc,
+    string? RerollOfPortraitId = null,
+    string? RerollRootPortraitId = null,
+    int RerollDepth = 0,
+    IReadOnlyList<PortraitReviewRecord>? ReviewHistory = null);
 
 public enum AssetStorageClass
 {
@@ -474,7 +504,9 @@ public sealed record AssetLifecycleSweepResult(
 
 public enum MediaRenderJobType
 {
+    PortraitVariant,
     NewsBriefVideo,
+    RouteCinemaPreview,
     RouteCinemaVideo,
     NpcMessageVideo,
     PacketPreview,
@@ -578,16 +610,42 @@ public sealed record RouteCinemaRequest(
     string TargetNode,
     string SceneContext);
 
+public enum RouteCinemaArtifactRole
+{
+    Preview,
+    Video
+}
+
+public sealed record RouteCinemaArtifactHandle(
+    RouteCinemaArtifactRole Role,
+    string Category,
+    string JobId,
+    MediaRenderJobState JobState,
+    string? AssetId = null,
+    TimeSpan? CacheTtl = null);
+
 public sealed record RouteCinemaResult(
+    string RouteCinemaId,
     string CampaignId,
     string SourceNode,
     string TargetNode,
     string SceneContext,
     IReadOnlyList<string> Waypoints,
     IReadOnlyList<string> WaypointScript,
+    string TravelSummary,
+    string ProjectionFingerprint,
+    AssetApprovalState ApprovalState,
+    AssetRetentionState RetentionState,
+    string ReviewState,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset? ExpiresAtUtc,
+    string? PreviewAssetId,
     string? RouteVideoAssetId,
+    string PreviewJobId,
+    MediaRenderJobState PreviewJobState,
     string RouteVideoJobId,
     MediaRenderJobState RouteVideoJobState,
+    IReadOnlyList<RouteCinemaArtifactHandle> Artifacts,
     TimeSpan? CacheTtl);
 
 public sealed record NewsItem(
@@ -842,6 +900,28 @@ public sealed record SessionTimelineDraftEntry(
     string DraftState,
     string ProposedCanonTarget);
 
+public sealed record SessionRelationshipChangeDraft(
+    string ChangeId,
+    string Summary,
+    string ChangeKind,
+    string Impact,
+    int MentionCount,
+    double Confidence,
+    IReadOnlyList<SessionMemoryEvidence> Evidence,
+    string DraftState,
+    string ProposedCanonTarget);
+
+public sealed record SessionMemoryCandidateDraft(
+    string CandidateId,
+    string Category,
+    string Title,
+    string Summary,
+    string CanonScope,
+    double Confidence,
+    IReadOnlyList<SessionMemoryEvidence> Evidence,
+    string DraftState,
+    string ProposedCanonTarget);
+
 public sealed record SessionMemoryDraftResult(
     string SessionId,
     string? SceneId,
@@ -852,6 +932,8 @@ public sealed record SessionMemoryDraftResult(
     SessionRecapDraft RecapDraft,
     IReadOnlyList<SessionUnresolvedThreadDraft> UnresolvedThreadDrafts,
     IReadOnlyList<SessionTimelineDraftEntry> TimelineEntries,
+    IReadOnlyList<SessionRelationshipChangeDraft> RelationshipChangeDrafts,
+    IReadOnlyList<SessionMemoryCandidateDraft> MemoryCandidateDrafts,
     IReadOnlyList<string> ProposedCanonTargets,
     double Confidence,
     DateTimeOffset GeneratedAtUtc);
@@ -886,7 +968,9 @@ public sealed record LoreChunk(
     string TopicTags,
     string CampaignScope,
     string PackProfileLinkage,
-    string Content);
+    string Content,
+    string? Region = null,
+    string ApprovalState = "approved");
 
 public sealed record LoreIngestionRequest(
     string ChunkId,
@@ -896,7 +980,9 @@ public sealed record LoreIngestionRequest(
     string TopicTags,
     string CampaignScope,
     string PackProfileLinkage,
-    string Content);
+    string Content,
+    string? Region = null,
+    string ApprovalState = "approved");
 
 public sealed record LoreSearchRequest(
     string? District = null,
@@ -907,4 +993,39 @@ public sealed record LoreSearchRequest(
 public sealed record LoreSearchResult(
     string Query,
     IReadOnlyList<LoreChunk> Chunks,
+    DateTimeOffset GeneratedAtUtc);
+
+public sealed record LoreLensQuery(
+    string QueryText,
+    string? Jurisdiction = null,
+    string? District = null,
+    string? Region = null,
+    string? TopicTag = null,
+    string? CampaignScope = null,
+    string? PackProfileId = null,
+    int TopK = 4,
+    double MinimumScore = 0.08,
+    bool ApprovedOnly = true);
+
+public sealed record LoreVectorization(
+    string Profile,
+    int TokenCount,
+    IReadOnlyList<string> Keywords,
+    DateTimeOffset VectorizedAtUtc);
+
+public sealed record LoreChunkMatch(
+    LoreChunk Chunk,
+    double Score,
+    IReadOnlyList<string> MatchedTerms,
+    string Snippet,
+    LoreVectorization Vectorization,
+    IReadOnlyList<EvidencePointer> Evidence);
+
+public sealed record LoreLensResult(
+    string QueryText,
+    int Retrieved,
+    string VectorProfile,
+    IReadOnlyList<string> AppliedFilters,
+    IReadOnlyList<string> PackProfileIds,
+    IReadOnlyList<LoreChunkMatch> Matches,
     DateTimeOffset GeneratedAtUtc);

@@ -10,16 +10,16 @@ public sealed class NewspaperController : ControllerBase
 {
     private readonly INewspaperCompositionService _compositionService;
     private readonly INewspaperHtmlRenderer _htmlRenderer;
-    private readonly IMarkupGoClient _markupGoClient;
+    private readonly INewspaperRenderService _renderService;
 
     public NewspaperController(
         INewspaperCompositionService compositionService,
         INewspaperHtmlRenderer htmlRenderer,
-        IMarkupGoClient markupGoClient)
+        INewspaperRenderService renderService)
     {
         _compositionService = compositionService;
         _htmlRenderer = htmlRenderer;
-        _markupGoClient = markupGoClient;
+        _renderService = renderService;
     }
 
     [HttpPost("issue/compose")]
@@ -58,8 +58,12 @@ public sealed class NewspaperController : ControllerBase
             return BadRequest("Render request is required.");
         }
 
-        var html = _htmlRenderer.Render(request.Issue).Html;
-        var pdf = await _markupGoClient.RenderPdfAsync(html, cancellationToken);
-        return File(pdf, "application/pdf", "issue.pdf");
+        var response = await _renderService.RenderPdfAsync(request, cancellationToken);
+        if (!response.Success || response.Content is null)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, response.Error ?? "PDF provider route failed.");
+        }
+
+        return File(response.Content, response.ContentType, response.FileName);
     }
 }

@@ -250,6 +250,19 @@ public sealed class AiGatewayController : ControllerBase
         return Ok(_loreService.Search(request));
     }
 
+    [HttpPost("lore/lens")]
+    [ProducesResponseType<LoreLensResult>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public ActionResult<LoreLensResult> QueryLoreLens([FromBody] LoreLensQuery? request)
+    {
+        if (request is null || string.IsNullOrWhiteSpace(request.QueryText))
+        {
+            return BadRequest("Lore Lens queryText is required.");
+        }
+
+        return Ok(_loreService.QueryLoreLens(request));
+    }
+
     [HttpPost("lore/chunks")]
     [ProducesResponseType(StatusCodes.Status202Accepted)]
     public ActionResult<IEnumerable<string>> IngestLore([FromBody] LoreIngestionRequest? request)

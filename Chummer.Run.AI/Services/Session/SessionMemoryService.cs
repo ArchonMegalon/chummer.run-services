@@ -15,6 +15,8 @@ public sealed class SessionMemoryService : ISessionMemoryService
     private const string RecapCanonTarget = "canon.session-recap.v1";
     private const string TimelineCanonTarget = "canon.session-timeline.v1";
     private const string UnresolvedCanonTarget = "canon.unresolved-thread.v1";
+    private const string RelationshipCanonTarget = "canon.relationship-change.v1";
+    private const string MemoryCandidateCanonTarget = "canon.memory-candidate.v1";
     private static readonly Regex TranscriptSpeakerPattern = new(
         @"^(?<speaker>[A-Za-z0-9 _'\-]+)\s*:\s*(?<content>.+)$",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
@@ -43,11 +45,12 @@ public sealed class SessionMemoryService : ISessionMemoryService
 
         var unresolvedDrafts = BuildUnresolvedThreadDrafts(events, transcriptLines);
         var timelineEntries = BuildTimelineEntries(events, transcriptLines);
-        var relationshipChanges = events
-            .Where(evt => evt.EventType.Contains("relationship", StringComparison.OrdinalIgnoreCase))
-            .Select(evt => $"Relationship shift candidate: {evt.Payload}")
+        var relationshipDrafts = BuildRelationshipChangeDrafts(events, transcriptLines);
+        var relationshipChanges = relationshipDrafts
+            .Select(draft => draft.Summary)
             .Distinct(StringComparer.Ordinal)
             .ToList();
+        var memoryCandidateDrafts = BuildMemoryCandidateDrafts(unresolvedDrafts, timelineEntries, relationshipDrafts);
         var recapDraft = BuildRecapDraft(events, transcriptLines, unresolvedDrafts, targetScene);
         var confidence = CalculateConfidence(events.Count, transcriptLines.Count, unresolvedDrafts.Count);
 
@@ -61,7 +64,9 @@ public sealed class SessionMemoryService : ISessionMemoryService
             RecapDraft: recapDraft,
             UnresolvedThreadDrafts: unresolvedDrafts,
             TimelineEntries: timelineEntries,
-            ProposedCanonTargets: new[] { RecapCanonTarget, TimelineCanonTarget, UnresolvedCanonTarget },
+            RelationshipChangeDrafts: relationshipDrafts,
+            MemoryCandidateDrafts: memoryCandidateDrafts,
+            ProposedCanonTargets: new[] { RecapCanonTarget, TimelineCanonTarget, UnresolvedCanonTarget, RelationshipCanonTarget, MemoryCandidateCanonTarget },
             Confidence: confidence,
             GeneratedAtUtc: generatedAtUtc);
     }
@@ -97,7 +102,9 @@ public sealed class SessionMemoryService : ISessionMemoryService
             RecapDraft: recapDraft,
             UnresolvedThreadDrafts: Array.Empty<SessionUnresolvedThreadDraft>(),
             TimelineEntries: Array.Empty<SessionTimelineDraftEntry>(),
-            ProposedCanonTargets: new[] { RecapCanonTarget, TimelineCanonTarget, UnresolvedCanonTarget },
+            RelationshipChangeDrafts: Array.Empty<SessionRelationshipChangeDraft>(),
+            MemoryCandidateDrafts: BuildTranscriptOnlyMemoryCandidateDrafts(externalSignals),
+            ProposedCanonTargets: new[] { RecapCanonTarget, TimelineCanonTarget, UnresolvedCanonTarget, RelationshipCanonTarget, MemoryCandidateCanonTarget },
             Confidence: externalSignals.Count == 0 ? 0.1d : 0.18d,
             GeneratedAtUtc: generatedAtUtc);
     }
@@ -255,6 +262,134 @@ public sealed class SessionMemoryService : ISessionMemoryService
             .ToList();
     }
 
+    private static IReadOnlyList<SessionRelationshipChangeDraft> BuildRelationshipChangeDrafts(
+        IReadOnlyList<SessionOverlayEventDto> events,
+        IReadOnlyList<TranscriptSignal> transcriptLines)
+    {
+        var drafts = new Dictionary<string, RelationshipAccumulator>(StringComparer.Ordinal);
+
+        foreach (var evt in events)
+        {
+            if (!LooksLikeRelationshipSignal(evt.EventType, evt.Payload))
+            {
+                continue;
+            }
+
+            var key = NormalizeKey(evt.Payload);
+            if (!drafts.TryGetValue(key, out var accumulator))
+            {
+                accumulator = new RelationshipAccumulator(evt.Payload, InferRelationshipChangeKind(evt.EventType, evt.Payload));
+                drafts[key] = accumulator;
+            }
+
+            accumulator.AddEvidence(new SessionMemoryEvidence(
+                Kind: "ledger-event",
+                Reference: evt.EventId,
+                Detail: $"{evt.EventType}: {evt.Payload}"));
+        }
+
+        foreach (var signal in transcriptLines)
+        {
+            if (!LooksLikeRelationshipSignal(signal.Speaker, signal.Text))
+            {
+                continue;
+            }
+
+            var key = NormalizeKey(signal.Text);
+            if (!drafts.TryGetValue(key, out var accumulator))
+            {
+                accumulator = new RelationshipAccumulator(signal.Text, InferRelationshipChangeKind(signal.Speaker, signal.Text));
+                drafts[key] = accumulator;
+            }
+
+            accumulator.AddEvidence(signal.Evidence("transcript"));
+        }
+
+        return drafts.Values
+            .OrderByDescending(item => item.MentionCount)
+            .ThenBy(item => item.Summary, StringComparer.Ordinal)
+            .Select(item => new SessionRelationshipChangeDraft(
+                ChangeId: $"relationship-{NormalizeKey(item.Summary)}",
+                Summary: $"Relationship shift candidate: {item.Summary}",
+                ChangeKind: item.ChangeKind,
+                Impact: InferRelationshipImpact(item.Summary),
+                MentionCount: item.MentionCount,
+                Confidence: Math.Min(0.94d, 0.48d + Math.Min(item.MentionCount, 4) * 0.11d),
+                Evidence: item.Evidence,
+                DraftState: "draft",
+                ProposedCanonTarget: RelationshipCanonTarget))
+            .ToList();
+    }
+
+    private static IReadOnlyList<SessionMemoryCandidateDraft> BuildMemoryCandidateDrafts(
+        IReadOnlyList<SessionUnresolvedThreadDraft> unresolvedDrafts,
+        IReadOnlyList<SessionTimelineDraftEntry> timelineEntries,
+        IReadOnlyList<SessionRelationshipChangeDraft> relationshipDrafts)
+    {
+        var candidates = new List<SessionMemoryCandidateDraft>();
+
+        candidates.AddRange(relationshipDrafts.Select(draft => new SessionMemoryCandidateDraft(
+            CandidateId: $"memory:{draft.ChangeId}",
+            Category: "relationship",
+            Title: ToTitle(draft.ChangeKind.Replace('-', ' ')),
+            Summary: draft.Summary,
+            CanonScope: "persona-relationship",
+            Confidence: draft.Confidence,
+            Evidence: draft.Evidence,
+            DraftState: "draft",
+            ProposedCanonTarget: MemoryCandidateCanonTarget)));
+
+        candidates.AddRange(unresolvedDrafts.Take(3).Select(draft => new SessionMemoryCandidateDraft(
+            CandidateId: $"memory:{draft.ThreadId}",
+            Category: "unresolved-thread",
+            Title: draft.Title,
+            Summary: draft.Summary,
+            CanonScope: "session-thread",
+            Confidence: Math.Min(0.92d, 0.46d + Math.Min(draft.MentionCount, 4) * 0.1d),
+            Evidence: draft.Evidence,
+            DraftState: "draft",
+            ProposedCanonTarget: MemoryCandidateCanonTarget)));
+
+        candidates.AddRange(timelineEntries
+            .Where(entry => entry.SourceKind == "ledger-event")
+            .Take(3)
+            .Select(entry => new SessionMemoryCandidateDraft(
+                CandidateId: $"memory:{NormalizeKey(entry.EntryId)}",
+                Category: "timeline-fact",
+                Title: entry.AtUtc is null ? "Timeline fact" : $"Timeline fact at {entry.AtUtc.Value:HH:mm:ss}",
+                Summary: entry.Summary,
+                CanonScope: "session-timeline",
+                Confidence: entry.SourceKind == "ledger-event" ? 0.72d : 0.42d,
+                Evidence: entry.Evidence,
+                DraftState: "draft",
+                ProposedCanonTarget: MemoryCandidateCanonTarget)));
+
+        return candidates
+            .GroupBy(candidate => candidate.CandidateId, StringComparer.Ordinal)
+            .Select(static group => group.First())
+            .OrderByDescending(candidate => candidate.Confidence)
+            .ThenBy(candidate => candidate.CandidateId, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    private static IReadOnlyList<SessionMemoryCandidateDraft> BuildTranscriptOnlyMemoryCandidateDrafts(
+        IReadOnlyList<TranscriptSignal> externalSignals)
+    {
+        return externalSignals
+            .Take(3)
+            .Select((signal, index) => new SessionMemoryCandidateDraft(
+                CandidateId: $"memory:transcript-{index + 1}",
+                Category: "transcript-signal",
+                Title: signal.Speaker is null ? "Transcript signal" : $"{signal.Speaker} signal",
+                Summary: signal.Text,
+                CanonScope: "session-note",
+                Confidence: 0.24d,
+                Evidence: new[] { signal.Evidence("transcript") },
+                DraftState: "draft",
+                ProposedCanonTarget: MemoryCandidateCanonTarget))
+            .ToList();
+    }
+
     private static SessionRecapDraft BuildRecapDraft(
         IReadOnlyList<SessionOverlayEventDto> events,
         IReadOnlyList<TranscriptSignal> transcriptLines,
@@ -339,6 +474,77 @@ public sealed class SessionMemoryService : ISessionMemoryService
             || value.Contains("follow up", StringComparison.OrdinalIgnoreCase);
     }
 
+    private static bool LooksLikeRelationshipSignal(string? first, string second)
+    {
+        return ContainsRelationshipMarker(first) || ContainsRelationshipMarker(second);
+    }
+
+    private static bool ContainsRelationshipMarker(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
+        return value.Contains("relationship", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("trust", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("loyal", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("ally", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("suspicion", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("betray", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("respect", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("rep", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("bond", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("debt", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string InferRelationshipChangeKind(string? first, string second)
+    {
+        var combined = $"{first} {second}";
+        if (combined.Contains("trust", StringComparison.OrdinalIgnoreCase) || combined.Contains("ally", StringComparison.OrdinalIgnoreCase))
+        {
+            return "trust-shift";
+        }
+
+        if (combined.Contains("loyal", StringComparison.OrdinalIgnoreCase) || combined.Contains("bond", StringComparison.OrdinalIgnoreCase))
+        {
+            return "bond-shift";
+        }
+
+        if (combined.Contains("betray", StringComparison.OrdinalIgnoreCase) || combined.Contains("suspicion", StringComparison.OrdinalIgnoreCase))
+        {
+            return "risk-shift";
+        }
+
+        if (combined.Contains("debt", StringComparison.OrdinalIgnoreCase) || combined.Contains("rep", StringComparison.OrdinalIgnoreCase))
+        {
+            return "standing-shift";
+        }
+
+        return "relationship-shift";
+    }
+
+    private static string InferRelationshipImpact(string value)
+    {
+        if (value.Contains("increase", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("improve", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("trust", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("ally", StringComparison.OrdinalIgnoreCase))
+        {
+            return "positive";
+        }
+
+        if (value.Contains("decrease", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("betray", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("suspicion", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("hostile", StringComparison.OrdinalIgnoreCase))
+        {
+            return "negative";
+        }
+
+        return "mixed";
+    }
+
     private static string NormalizeKey(string value)
     {
         var builder = new StringBuilder(value.Length);
@@ -384,6 +590,32 @@ public sealed class SessionMemoryService : ISessionMemoryService
         }
 
         public string Title { get; }
+        public int MentionCount => _evidence.Count;
+        public IReadOnlyList<SessionMemoryEvidence> Evidence => _evidence;
+
+        public void AddEvidence(SessionMemoryEvidence evidence)
+        {
+            if (_evidence.Any(existing => string.Equals(existing.Reference, evidence.Reference, StringComparison.Ordinal)))
+            {
+                return;
+            }
+
+            _evidence.Add(evidence);
+        }
+    }
+
+    private sealed class RelationshipAccumulator
+    {
+        private readonly List<SessionMemoryEvidence> _evidence = new();
+
+        public RelationshipAccumulator(string summary, string changeKind)
+        {
+            Summary = summary.Trim();
+            ChangeKind = changeKind;
+        }
+
+        public string Summary { get; }
+        public string ChangeKind { get; }
         public int MentionCount => _evidence.Count;
         public IReadOnlyList<SessionMemoryEvidence> Evidence => _evidence;
 

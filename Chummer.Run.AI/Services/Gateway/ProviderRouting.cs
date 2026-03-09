@@ -46,6 +46,17 @@ public sealed class ProviderRouter : IProviderRouter
                 fallbackUsed: true);
         }
 
+        if (request.RequiredProvider is { } requiredProvider)
+        {
+            return BuildDecision(
+                request,
+                requiredProvider,
+                IsEnabled(requiredProvider)
+                    ? "Required provider selected for this workflow."
+                    : "Required provider is unavailable in the current runtime configuration.",
+                fallbackUsed: !IsEnabled(requiredProvider));
+        }
+
         var preferred = ParsePreferred(request.PreferredProvider);
         if (preferred.HasValue && IsEnabled(preferred.Value))
         {

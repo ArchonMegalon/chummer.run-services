@@ -30,12 +30,6 @@ builder.Services.AddSingleton<IProviderAdapter>(sp =>
 {
     var configuration = sp.GetRequiredService<IConfiguration>();
     var section = ResolveProviderSection(configuration);
-    return new MockProviderAdapter(AiProvider.BrowserAct, section.GetValue<bool?>("BrowserAct:Enabled") ?? false, false);
-});
-builder.Services.AddSingleton<IProviderAdapter>(sp =>
-{
-    var configuration = sp.GetRequiredService<IConfiguration>();
-    var section = ResolveProviderSection(configuration);
     return new MockProviderAdapter(AiProvider.ChatPlayground, section.GetValue<bool?>("ChatPlayground:Enabled") ?? false, false);
 });
 builder.Services.AddSingleton<IProviderAdapter>(sp =>
@@ -44,18 +38,9 @@ builder.Services.AddSingleton<IProviderAdapter>(sp =>
     var section = ResolveProviderSection(configuration);
     return new MockProviderAdapter(AiProvider.PromptingSystems, section.GetValue<bool?>("PromptingSystems:Enabled") ?? false, false);
 });
-builder.Services.AddSingleton<IProviderAdapter>(sp =>
-{
-    var configuration = sp.GetRequiredService<IConfiguration>();
-    var section = ResolveProviderSection(configuration);
-    return new MockProviderAdapter(AiProvider.MarkupGo, section.GetValue<bool?>("MarkupGo:Enabled") ?? false, false);
-});
-builder.Services.AddSingleton<IProviderAdapter>(sp =>
-{
-    var configuration = sp.GetRequiredService<IConfiguration>();
-    var section = ResolveProviderSection(configuration);
-    return new MockProviderAdapter(AiProvider.PeekShot, section.GetValue<bool?>("PeekShot:Enabled") ?? false, false);
-});
+builder.Services.AddSingleton<IProviderAdapter, BrowserActGatewayAdapter>();
+builder.Services.AddSingleton<IProviderAdapter, MarkupGoGatewayAdapter>();
+builder.Services.AddSingleton<IProviderAdapter, PeekShotGatewayAdapter>();
 builder.Services.AddSingleton<IPromptRegistry, PromptRegistry>();
 builder.Services.AddSingleton<IAiGatewayService, AiGatewayService>();
 builder.Services.AddSingleton<IAiBudgetService, AiBudgetService>();
@@ -84,21 +69,22 @@ builder.Services.AddSingleton<IPersonaMemoryService>(sp => sp.GetRequiredService
 builder.Services.AddSingleton<INewspaperValidationService, NewspaperValidationService>();
 builder.Services.AddSingleton<INewspaperCompositionService, NewspaperCompositionService>();
 builder.Services.AddSingleton<INewspaperHtmlRenderer, NewspaperHtmlRenderer>();
+builder.Services.AddSingleton<INewspaperRenderService, NewspaperRenderService>();
 builder.Services.AddSingleton<ITranscriptionProvider, LocalTranscriptionProvider>();
 
-builder.Services.AddHttpClient<IBrowserActClient, BrowserActClient>(client =>
+builder.Services.AddHttpClient(GatewayProviderClientNames.BrowserAct, client =>
 {
     var baseUrl = ResolveProviderSetting(builder.Configuration, "BrowserAct", "BaseUrl", "https://api.browseract.example");
     client.BaseAddress = new Uri(baseUrl, UriKind.Absolute);
 });
 
-builder.Services.AddHttpClient<IPeekShotClient, PeekShotClient>(client =>
+builder.Services.AddHttpClient(GatewayProviderClientNames.PeekShot, client =>
 {
     var baseUrl = ResolveProviderSetting(builder.Configuration, "PeekShot", "BaseUrl", "https://api.peekshot.example");
     client.BaseAddress = new Uri(baseUrl, UriKind.Absolute);
 });
 
-builder.Services.AddHttpClient<IMarkupGoClient, MarkupGoClient>(client =>
+builder.Services.AddHttpClient(GatewayProviderClientNames.MarkupGo, client =>
 {
     var baseUrl = ResolveProviderSetting(builder.Configuration, "MarkupGo", "BaseUrl", "https://api.markupgo.example");
     client.BaseAddress = new Uri(baseUrl, UriKind.Absolute);

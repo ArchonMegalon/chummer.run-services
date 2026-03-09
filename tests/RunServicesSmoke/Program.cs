@@ -2,25 +2,31 @@ using Chummer.Run.AI.Services.Assets;
 using Chummer.Run.AI.Services.Creative;
 using Chummer.Run.AI.Services.Gateway;
 using Chummer.Run.AI.Services.Lore;
+using Chummer.Run.AI.Services.Newspaper;
 using Chummer.Run.AI.Services.Session;
 using Chummer.Run.AI.Services.Spider;
 using Chummer.Run.AI.Controllers;
 using Chummer.Run.Api.Controllers;
 using Chummer.Run.Api.Services;
 using Chummer.Run.Contracts.AI;
+using Chummer.Run.Contracts.AI.Newspaper;
 using Chummer.Run.Contracts.Identity;
 using Chummer.Run.Contracts.Publication;
 using Chummer.Run.Contracts.Registry;
 using Chummer.Run.Identity.Services;
 using Chummer.Run.Registry.Controllers;
 using Chummer.Run.Registry.Services;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.Net.Http.Headers;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using RegistryHubInstallEvent = Chummer.Run.Contracts.Registry.HubInstallEvent;
@@ -32,6 +38,7 @@ VerifyIdentityWorkflow();
 VerifyRegistryWorkflow();
 VerifyRegistryControllerHardening();
 await VerifyAiGatewayWorkflowAsync();
+await VerifyNewspaperGatewayRoutingAsync();
 await VerifySessionWorkflowAsync();
 VerifySpiderWorkflow();
 VerifyLoreAndPersonaWorkflow();
@@ -415,6 +422,76 @@ async Task VerifyAiGatewayWorkflowAsync()
     Assert(evaluations.TryGetRun(run.RunId)?.SuiteId == "suite_smoke", "evaluation runs should be queryable after execution");
 }
 
+async Task VerifyNewspaperGatewayRoutingAsync()
+{
+    var configuration = new ConfigurationBuilder()
+        .AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["AiGateway:Providers:AiMagicx:Enabled"] = "true",
+            ["AiGateway:Providers:MarkupGo:Enabled"] = "true",
+            ["AiGateway:MonthlyAllowance"] = "240",
+            ["AiGateway:BurstAllowancePerMinute"] = "40"
+        })
+        .Build();
+    var gateway = new AiGatewayService(
+        new ProviderRouter(configuration),
+        new IProviderAdapter[]
+        {
+            new MockProviderAdapter(AiProvider.AiMagicx, enabled: true, primaryForStructuredOutput: true),
+            new SmokeMarkupGoAdapter()
+        },
+        new AiBudgetService(configuration),
+        new PromptRegistry());
+    var renderService = new NewspaperRenderService(
+        new NewspaperHtmlRenderer(new SmokeWebHostEnvironment(), new NewspaperValidationService()),
+        gateway);
+
+    var baseStory = new NewspaperIssueStory(
+        Id: "story_smoke",
+        Section: "must_know",
+        LayoutRole: "cover_teaser",
+        Headline: "Smoke Sheet Headline",
+        Dek: "Gateway-routed PDF smoke",
+        Summary: "A brief smoke issue validates that the newspaper render path goes through the AI gateway.",
+        WhyItMatters: "Provider access stays centralized.",
+        SourceLabel: "Smoke Wire",
+        SourceUrl: "https://example.invalid/smoke",
+        PublishedAt: DateTimeOffset.UtcNow,
+        Image: new IssueStoryImage("fallback", "data:image/svg+xml;base64,PHN2Zy8+", "smoke"),
+        PullQuote: null,
+        Facts: new[] { "gateway", "markupgo" });
+    var issue = new NewspaperIssue(
+        IssueId: "issue_smoke",
+        Title: "Smoke Sheet",
+        Subtitle: "Gateway route",
+        IssueDate: new DateOnly(2026, 3, 9),
+        EditionNo: 7,
+        Timezone: "UTC",
+        MustKnow: new NewspaperIssueSection(new[]
+        {
+            baseStory with { Id = "story_smoke_1", LayoutRole = "cover_lead" },
+            baseStory with { Id = "story_smoke_2" },
+            baseStory with { Id = "story_smoke_3" }
+        }),
+        WorthKnowing: new NewspaperIssueSection(new[]
+        {
+            baseStory with { Id = "feature_smoke", Section = "worth_knowing", LayoutRole = "feature" }
+        }),
+        Agenda: new NewspaperIssueSection(Array.Empty<NewspaperIssueStory>()),
+        Watchlist: new NewspaperIssueSection(new[]
+        {
+            baseStory with { Id = "watch_smoke", Section = "watchlist", LayoutRole = "quick_hit" }
+        }),
+        FooterNote: "Smoke footer");
+
+    var result = await renderService.RenderPdfAsync(new RenderIssueHtmlRequest(issue), CancellationToken.None);
+    Assert(result.Success, "newspaper PDF rendering should succeed through the AI gateway seam");
+    Assert(result.Invocation.Decision.Provider == AiProvider.MarkupGo, "newspaper PDF rendering should require MarkupGo through gateway routing");
+    Assert(result.Invocation.Request.RequiredProvider == AiProvider.MarkupGo, "newspaper PDF rendering should declare a required provider to avoid invalid fallbacks");
+    Assert(result.Content is { Length: > 0 }, "newspaper PDF rendering should return binary content");
+    Assert(Encoding.UTF8.GetString(result.Content!).Contains("Smoke Sheet", StringComparison.Ordinal), "gateway-routed PDF output should derive from rendered newspaper HTML");
+}
+
 async Task VerifySessionWorkflowAsync()
 {
     var ledger = new SessionLedgerService();
@@ -461,15 +538,23 @@ async Task VerifySessionWorkflowAsync()
 
     Assert(draft.UnresolvedHooks.Count == 1, "memory drafts should lift unresolved hooks from the event log");
     Assert(draft.RelationshipChanges.Count == 1, "memory drafts should surface relationship shifts");
+    Assert(draft.RelationshipChangeDrafts.Count == 1, "memory drafts should emit structured relationship-change drafts");
+    Assert(draft.RelationshipChangeDrafts[0].Evidence.Count >= 1, "relationship-change drafts should preserve evidence pointers");
+    Assert(draft.RelationshipChangeDrafts[0].ProposedCanonTarget == "canon.relationship-change.v1", "relationship-change drafts should advertise a canon write-back target");
     Assert(draft.RecapDraft.DraftState == "draft", "session recap output should remain a draft until approved");
     Assert(draft.RecapDraft.Evidence.Count >= 2, "session recap drafts should carry evidence from the ledger and transcript");
     Assert(draft.UnresolvedThreadDrafts.Count == 1, "memory drafts should emit structured unresolved thread drafts");
     Assert(draft.UnresolvedThreadDrafts[0].Evidence.Count >= 2, "unresolved thread drafts should preserve both ledger and transcript evidence when available");
     Assert(draft.TimelineEntries.Any(entry => entry.SourceKind == "ledger-event"), "timeline drafts should include ledger-backed entries");
     Assert(draft.TimelineEntries.Any(entry => entry.SourceKind == "transcript"), "timeline drafts should include transcript-backed entries");
+    Assert(draft.MemoryCandidateDrafts.Count >= 3, "memory drafts should project reviewable memory candidates");
+    Assert(draft.MemoryCandidateDrafts.Any(candidate => candidate.Category == "relationship"), "memory candidates should include relationship review items");
+    Assert(draft.MemoryCandidateDrafts.All(candidate => candidate.Evidence.Count >= 1), "memory candidates should preserve evidence for downstream review");
     Assert(draft.ProposedCanonTargets.Contains("canon.session-recap.v1"), "session memory drafts should advertise recap canon write-back targets");
     Assert(draft.ProposedCanonTargets.Contains("canon.session-timeline.v1"), "session memory drafts should advertise timeline canon write-back targets");
     Assert(draft.ProposedCanonTargets.Contains("canon.unresolved-thread.v1"), "session memory drafts should advertise unresolved-thread canon write-back targets");
+    Assert(draft.ProposedCanonTargets.Contains("canon.relationship-change.v1"), "session memory drafts should advertise relationship-change canon write-back targets");
+    Assert(draft.ProposedCanonTargets.Contains("canon.memory-candidate.v1"), "session memory drafts should advertise memory-candidate canon write-back targets");
 }
 
 void VerifySpiderWorkflow()
@@ -616,7 +701,8 @@ void VerifyLoreAndPersonaWorkflow()
         TopicTags: "matrix,security",
         CampaignScope: "legwork",
         PackProfileLinkage: "pack_redmond",
-        Content: "Matrix security chatter spikes around the Redmond exchange."));
+        Content: "Matrix security chatter spikes around the Redmond exchange.",
+        Region: "Barrens"));
     lore.Ingest(new LoreIngestionRequest(
         ChunkId: "chunk_bellevue_social",
         Source: "social_feed",
@@ -626,6 +712,17 @@ void VerifyLoreAndPersonaWorkflow()
         CampaignScope: "downtime",
         PackProfileLinkage: "pack_bellevue",
         Content: "Corporate gala activity remains elevated in Bellevue."));
+    lore.Ingest(new LoreIngestionRequest(
+        ChunkId: "chunk_redmond_draft",
+        Source: "rumor_board",
+        Jurisdiction: "Seattle Metroplex",
+        District: "Redmond",
+        TopicTags: "matrix,gangs",
+        CampaignScope: "legwork",
+        PackProfileLinkage: "pack_redmond",
+        Content: "Unconfirmed rumor says the exchange is quiet tonight.",
+        Region: "Barrens",
+        ApprovalState: "draft"));
 
     var loreResult = lore.Search(new LoreSearchRequest(
         District: "Redmond",
@@ -634,6 +731,21 @@ void VerifyLoreAndPersonaWorkflow()
         MaxItems: 2));
     Assert(loreResult.Chunks.Count == 1, "lore search should stay selective when filters are supplied");
     Assert(loreResult.Chunks[0].ChunkId == "chunk_redmond_matrix", "lore search should rank the most relevant chunk first");
+
+    var loreLensResult = lore.QueryLoreLens(new LoreLensQuery(
+        QueryText: "Redmond matrix exchange security chatter",
+        Jurisdiction: "Seattle",
+        District: "Redmond",
+        Region: "Barrens",
+        TopicTag: "matrix",
+        CampaignScope: "legwork",
+        PackProfileId: "pack_redmond",
+        TopK: 2));
+    Assert(loreLensResult.Retrieved == 1, "lore lens should default to approved-only retrieval");
+    Assert(loreLensResult.Matches[0].Chunk.ChunkId == "chunk_redmond_matrix", "lore lens should return the approved vector match first");
+    Assert(loreLensResult.Matches[0].MatchedTerms.Contains("matrix", StringComparer.OrdinalIgnoreCase), "lore lens should expose matched vector terms");
+    Assert(loreLensResult.PackProfileIds.Contains("pack_redmond", StringComparer.OrdinalIgnoreCase), "lore lens should project matched pack profile ids");
+    Assert(loreLensResult.Matches[0].Evidence.Any(pointer => pointer.Kind == "lore-chunk"), "lore lens should surface retrieval evidence pointers");
 
     lore.Upsert("session_demo", new PersonaMemoryCard(
         PersonaId: "fixer_alpha",
@@ -705,10 +817,11 @@ async Task VerifyCreativeWorkflowAsync()
     var outbox = new DeliveryOutboxService();
     var ledger = new SessionLedgerService();
     var memory = new SessionMemoryService(ledger);
-    var routeCinema = new RouteCinemaService(jobs);
+    var routeCinema = new RouteCinemaService(jobs, assets);
     var npcVideo = new NpcMessageVideoService(jobs, assets, outbox);
     var news = new NewsNetworkService(jobs, assets, ledger, memory, outbox);
     var packets = new PacketFactoryService(jobs);
+    var portraits = new PortraitForgeService(assets, jobs);
 
     await ledger.MergeEventsAsync(new[]
     {
@@ -734,6 +847,10 @@ async Task VerifyCreativeWorkflowAsync()
         TargetNode: "Auburn Safehouse",
         SceneContext: "stealth extraction"));
     Assert(!string.IsNullOrWhiteSpace(route.RouteVideoJobId), "route cinema should enqueue a render job");
+    Assert(!string.IsNullOrWhiteSpace(route.PreviewJobId), "route cinema should enqueue a review preview job");
+    Assert(!string.IsNullOrWhiteSpace(route.RouteCinemaId), "route cinema should project a stable orchestration id");
+    Assert(route.Artifacts.Count == 2, "route cinema should project preview and video travel-media outputs");
+    Assert(route.ReviewState == "draft", "route cinema should begin in draft review state");
 
     var routeAgain = await routeCinema.GenerateAsync(new RouteCinemaRequest(
         CampaignId: "cmp_demo",
@@ -741,6 +858,8 @@ async Task VerifyCreativeWorkflowAsync()
         TargetNode: "Auburn Safehouse",
         SceneContext: "stealth extraction"));
     Assert(route.RouteVideoJobId == routeAgain.RouteVideoJobId, "route cinema should deduplicate identical render jobs");
+    Assert(route.PreviewJobId == routeAgain.PreviewJobId, "route cinema should deduplicate identical preview jobs");
+    Assert(route.RouteCinemaId == routeAgain.RouteCinemaId, "route cinema should deduplicate identical orchestration records");
 
     var npc = await npcVideo.CreateAsync(new NpcVideoMessageRequest(
         SessionId: "session_demo",
@@ -818,6 +937,82 @@ async Task VerifyCreativeWorkflowAsync()
     Assert(packetAttachments.Count == 2, "packet factory should project requested attachments");
     Assert(packetArtifacts.Any(static artifact => artifact.Role == PacketArtifactRole.Pdf && !string.IsNullOrWhiteSpace(artifact.JobId)), "packet factory should route pdf generation through the shared job pipeline");
 
+    var baselinePortrait = await portraits.ForgeAsync(new PortraitForgeRequest(
+        EntityId: "npc_johnson",
+        Style: "corp_clean",
+        Notes: "Baseline dossier render."));
+    Assert(!string.IsNullOrWhiteSpace(baselinePortrait.PortraitDraftId), "portrait forge should project a stable draft id");
+    Assert(!string.IsNullOrWhiteSpace(baselinePortrait.PortraitIdentityId), "portrait forge should project a stable canonical identity id");
+    Assert(baselinePortrait.CanonicalPortraitId is null, "portrait forge should not assign a canonical portrait before approval");
+    Assert(baselinePortrait.DraftState == "draft", "portrait forge drafts should begin pending review");
+    Assert(baselinePortrait.Variants.Count == 5, "portrait forge should enqueue all configured portrait variants");
+    Assert(baselinePortrait.Variants.All(static variant => !string.IsNullOrWhiteSpace(variant.JobId)), "portrait forge should enqueue asynchronous jobs for every variant");
+
+    foreach (var variant in baselinePortrait.Variants)
+    {
+        await WaitForSucceededJobAsync(jobs, variant.JobId);
+    }
+
+    var approvedBaselinePortrait = await portraits.ApproveAsync(
+        baselinePortrait.PortraitDraftId,
+        new PortraitApprovalRequest(
+            Variant: "canonical",
+            ApprovedBy: "gm",
+            Notes: "Establish canon headshot."));
+    Assert(approvedBaselinePortrait is not null, "portrait forge approval should return the approved draft");
+    var resolvedApprovedBaselinePortrait = NotNull(approvedBaselinePortrait, "portrait forge approval should return the approved draft");
+    var baselineCanonicalVariant = resolvedApprovedBaselinePortrait.Variants.First(static variant => variant.Variant == "canonical");
+    Assert(resolvedApprovedBaselinePortrait.CanonicalPortraitId == baselineCanonicalVariant.AssetId, "approved baseline portrait should become canonical for the entity");
+    Assert(resolvedApprovedBaselinePortrait.DraftState == "approved", "approved portrait drafts should project approved state");
+    Assert(baselineCanonicalVariant.ApprovalState == AssetApprovalState.Approved, "approved canonical portrait should promote the selected asset");
+    Assert(baselineCanonicalVariant.RetentionState == AssetRetentionState.Pinned, "approved canonical portrait should pin the selected asset");
+    Assert(baselineCanonicalVariant.IsCanonical, "approved canonical portrait should mark the selected variant as canonical");
+
+    var rerolledPortrait = await portraits.ForgeAsync(new PortraitForgeRequest(
+        EntityId: "npc_johnson",
+        Style: "corp_clean",
+        Notes: "Swap to infiltration-ready face.",
+        AllowUnderscover: true,
+        RerollOfPortraitId: baselinePortrait.PortraitDraftId));
+    Assert(rerolledPortrait.PortraitIdentityId == baselinePortrait.PortraitIdentityId, "rerolls should preserve the entity portrait identity");
+    Assert(rerolledPortrait.RerollOfPortraitId == baselinePortrait.PortraitDraftId, "rerolls should record the immediate parent portrait draft");
+    Assert(rerolledPortrait.RerollRootPortraitId == baselinePortrait.PortraitDraftId, "first reroll should use the original draft as its lineage root");
+    Assert(rerolledPortrait.RerollDepth == 1, "first reroll should increment lineage depth");
+    Assert(rerolledPortrait.CanonicalPortraitId == baselineCanonicalVariant.AssetId, "rerolls should expose the current canonical portrait while review is pending");
+
+    foreach (var variant in rerolledPortrait.Variants)
+    {
+        await WaitForSucceededJobAsync(jobs, variant.JobId);
+    }
+
+    var approvedReroll = await portraits.ApproveAsync(
+        rerolledPortrait.PortraitDraftId,
+        new PortraitApprovalRequest(
+            Variant: "undercover",
+            ApprovedBy: "gm",
+            Notes: "Rotate canon to the undercover look."));
+    Assert(approvedReroll is not null, "approved reroll should resolve to an updated portrait draft");
+    var resolvedApprovedReroll = NotNull(approvedReroll, "approved reroll should resolve to an updated portrait draft");
+    var rerollCanonicalVariant = resolvedApprovedReroll.Variants.First(static variant => variant.Variant == "undercover");
+    Assert(resolvedApprovedReroll.CanonicalPortraitId == rerollCanonicalVariant.AssetId, "approved reroll should replace the entity canonical portrait");
+    Assert(rerollCanonicalVariant.ApprovalState == AssetApprovalState.Approved, "approved reroll should promote the selected variant");
+    Assert(rerollCanonicalVariant.RetentionState == AssetRetentionState.Pinned, "approved reroll should pin the selected canonical asset");
+    Assert(rerollCanonicalVariant.IsCanonical, "approved reroll should mark the selected variant as canonical");
+    var rerollReviewHistory = NotNull(resolvedApprovedReroll.ReviewHistory, "approved rerolls should retain review history");
+    Assert(rerollReviewHistory.Count == 1, "approved rerolls should retain review history");
+    Assert(rerollReviewHistory[0].PreviousCanonicalPortraitId == baselineCanonicalVariant.AssetId, "review history should record the previous canonical portrait");
+
+    var supersededBaselinePortrait = portraits.Get(baselinePortrait.PortraitDraftId);
+    Assert(supersededBaselinePortrait is not null, "portrait drafts should remain queryable after supersession");
+    Assert(supersededBaselinePortrait!.DraftState == "superseded", "previous canonical portrait draft should become superseded after a later approval");
+    var supersededCanonicalVariant = supersededBaselinePortrait.Variants.First(static variant => variant.Variant == "canonical");
+    Assert(supersededCanonicalVariant.ApprovalState == AssetApprovalState.Approved, "superseded canonical assets should remain approved for audit history");
+    Assert(supersededCanonicalVariant.RetentionState == AssetRetentionState.Persisted, "superseded canonical assets should remain persisted but no longer pinned");
+
+    var portraitHistory = portraits.ListForEntity("npc_johnson");
+    Assert(portraitHistory.Count == 2, "portrait forge should retain full draft history per entity");
+    Assert(portraitHistory[0].PortraitIdentityId == baselinePortrait.PortraitIdentityId, "portrait history should keep a stable identity across rerolls");
+
     var exportAttachments = await packets.AttachAsync(
         packet.PacketId,
         new PacketAttachmentBatchRequest(new[]
@@ -827,6 +1022,7 @@ async Task VerifyCreativeWorkflowAsync()
         }));
     Assert(exportAttachments.Count == 3, "packet attachments should deduplicate repeated targets while allowing later export attachment");
 
+    var completedRoutePreviewJob = await WaitForSucceededJobAsync(jobs, route.PreviewJobId);
     var completedRouteJob = await WaitForSucceededJobAsync(jobs, route.RouteVideoJobId);
     var completedNpcJob = await WaitForSucceededJobAsync(jobs, npc.VideoJobId);
     var completedNewsJob = await WaitForSucceededJobAsync(jobs, briefing.VideoJobId!);
@@ -834,6 +1030,7 @@ async Task VerifyCreativeWorkflowAsync()
     var pdfPacketJob = await WaitForSucceededJobAsync(jobs, packetArtifacts.First(static artifact => artifact.Role == PacketArtifactRole.Pdf).JobId);
     var thumbnailPacketJob = await WaitForSucceededJobAsync(jobs, packetArtifacts.First(static artifact => artifact.Role == PacketArtifactRole.Thumbnail).JobId);
 
+    var routePreviewAsset = assets.Resolve(completedRoutePreviewJob.AssetId!);
     var routeAsset = assets.Resolve(completedRouteJob.AssetId!);
     var npcAsset = assets.Resolve(completedNpcJob.AssetId!);
     var newsAsset = assets.Resolve(completedNewsJob.AssetId!);
@@ -841,6 +1038,7 @@ async Task VerifyCreativeWorkflowAsync()
     var packetPreviewAsset = assets.Resolve(previewPacketJob.AssetId!);
     var packetPdfAsset = assets.Resolve(pdfPacketJob.AssetId!);
     var packetThumbnailAsset = assets.Resolve(thumbnailPacketJob.AssetId!);
+    Assert(routePreviewAsset is not null, "route cinema preview asset should resolve before TTL expiry");
     Assert(routeAsset is not null, "route cinema asset should resolve before TTL expiry");
     Assert(npcAsset is not null, "npc video asset should resolve before TTL expiry");
     Assert(newsAsset is not null, "news asset should resolve before TTL expiry");
@@ -848,9 +1046,11 @@ async Task VerifyCreativeWorkflowAsync()
     Assert(packetPreviewAsset is not null, "packet preview asset should resolve before TTL expiry");
     Assert(packetPdfAsset is not null, "packet pdf asset should resolve before TTL expiry");
     Assert(packetThumbnailAsset is not null, "packet thumbnail asset should resolve before TTL expiry");
+    var resolvedRoutePreviewAsset = NotNull(routePreviewAsset, "route cinema preview asset should resolve before TTL expiry");
     var resolvedRouteAsset = NotNull(routeAsset, "route cinema asset should resolve before TTL expiry");
     var resolvedNewsRecapAsset = NotNull(newsRecapAsset, "news recap asset should resolve before approval");
     var resolvedNpcAsset = NotNull(npcAsset, "npc video asset should resolve before TTL expiry");
+    Assert(resolvedRoutePreviewAsset.ApprovalState == AssetApprovalState.Draft, "route cinema preview assets should begin as drafts before approval");
     Assert(resolvedRouteAsset.StorageKey?.StartsWith("r2://creative-assets/active/", StringComparison.Ordinal) == true, "heavy assets should project object-storage keys instead of app-server blobs");
     Assert(resolvedRouteAsset.ApprovalState == AssetApprovalState.Draft, "generated heavy assets should begin as drafts before approval");
     Assert(resolvedRouteAsset.RetentionState == AssetRetentionState.ApprovalPending, "generated heavy assets should remain evictable until approved");
@@ -920,6 +1120,13 @@ async Task VerifyCreativeWorkflowAsync()
     Assert(resolvedPacketAttachments.Any(static attachment => attachment.TargetKind == PacketAttachmentTargetKind.Export), "packet projection should allow export attachments without bespoke orchestration");
     Assert(resolvedPacketAttachments.All(static attachment => attachment.Artifacts.All(artifact => artifact.JobState == MediaRenderJobState.Succeeded)), "packet attachments should track shared job completion state");
 
+    var resolvedRoute = routeCinema.Get(route.RouteCinemaId);
+    Assert(resolvedRoute is not null, "route cinema lookup should return stored orchestration state");
+    Assert(resolvedRoute!.PreviewAssetId == completedRoutePreviewJob.AssetId, "route cinema lookup should hydrate preview asset id after job completion");
+    Assert(resolvedRoute.RouteVideoAssetId == completedRouteJob.AssetId, "route cinema lookup should hydrate route video asset id after job completion");
+    Assert(resolvedRoute.Artifacts.All(static artifact => artifact.JobState == MediaRenderJobState.Succeeded), "route cinema lookup should track preview and video job completion");
+    Assert(routeCinema.List("cmp_demo").Any(item => item.RouteCinemaId == route.RouteCinemaId), "route cinema campaign listing should include the stored draft");
+
     await AssertThrowsInvalidOperationAsync(
         () => assets.ApplyLifecycleAsync(
             completedRouteJob.AssetId!,
@@ -936,6 +1143,7 @@ async Task VerifyCreativeWorkflowAsync()
     Assert(resolvedApprovedRoute.RetentionState == AssetRetentionState.Pinned, "pinned approved asset should stop being evictable");
     Assert(resolvedApprovedRoute.StorageClass == AssetStorageClass.LongTermObjectStorage, "approved pinned assets should move to long-term object storage posture");
     Assert(assets.Resolve(completedRouteJob.AssetId!)?.RetentionState == AssetRetentionState.Pinned, "pinned assets should remain resolvable");
+    Assert(routeCinema.Get(route.RouteCinemaId)?.ReviewState == "approved", "route cinema lookup should reflect approved review posture");
 
     var cachedPolicy = new AssetLifecyclePolicy(
         CacheTtl: TimeSpan.FromMinutes(5),
@@ -1004,7 +1212,7 @@ async Task VerifyCreativeWorkflowAsync()
             Surfaces: new[] { "players" },
             Archive: false));
     Assert(expiredNpcPublish.Outcome == "expired", "expired npc video drafts should not publish");
-    Assert(jobs.List().Count >= 6, "media job service should retain job status history for all creative artifact types");
+    Assert(jobs.List().Count >= 8, "media job service should retain job status history for route preview/video and other creative artifact types");
 }
 
 async Task<MediaRenderJobStatus> WaitForSucceededJobAsync(IMediaRenderJobService jobs, string jobId)
@@ -1060,4 +1268,40 @@ void Assert(bool condition, string message)
     {
         throw new InvalidOperationException(message);
     }
+}
+
+sealed class SmokeMarkupGoAdapter : IProviderAdapter
+{
+    public AiProvider Provider => AiProvider.MarkupGo;
+
+    public bool Enabled => true;
+
+    public bool PrimaryForStructuredOutput => false;
+
+    public Task<string> GenerateAsync(ProviderRouteRequest request, CancellationToken cancellationToken)
+    {
+        var prompt = JsonSerializer.Deserialize<SmokeMarkupGoPrompt>(request.Prompt, new JsonSerializerOptions
+        {
+            PropertyNameCaseInsensitive = true
+        }) ?? throw new InvalidOperationException("Smoke MarkupGo prompt was missing.");
+        var bytes = Encoding.UTF8.GetBytes(prompt.Html);
+        return Task.FromResult(JsonSerializer.Serialize(new GatewayBinaryArtifact(
+            ContentType: "application/pdf",
+            FileName: prompt.FileName,
+            Base64Payload: Convert.ToBase64String(bytes))));
+    }
+}
+
+sealed record SmokeMarkupGoPrompt(
+    string Html,
+    string FileName);
+
+sealed class SmokeWebHostEnvironment : IWebHostEnvironment
+{
+    public string ApplicationName { get; set; } = "RunServicesSmoke";
+    public IFileProvider WebRootFileProvider { get; set; } = new NullFileProvider();
+    public string WebRootPath { get; set; } = string.Empty;
+    public string EnvironmentName { get; set; } = "Development";
+    public string ContentRootPath { get; set; } = string.Empty;
+    public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
 }

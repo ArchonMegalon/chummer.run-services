@@ -6,6 +6,7 @@ public interface ILoreService
 {
     void Ingest(LoreIngestionRequest request);
     LoreSearchResult Search(LoreSearchRequest request);
+    LoreLensResult QueryLoreLens(LoreLensQuery request);
 }
 
 public interface IPersonaMemoryService
@@ -16,8 +17,18 @@ public interface IPersonaMemoryService
 
 public sealed class LoreService : ILoreService, IPersonaMemoryService
 {
+    private const string VectorProfileName = "bag-of-words-v1";
+
+    private sealed record LoreVectorState(
+        IReadOnlyDictionary<string, double> Weights,
+        double Magnitude,
+        IReadOnlyList<string> Keywords,
+        int TokenCount,
+        DateTimeOffset VectorizedAtUtc);
+
     private sealed record LoreChunkState(
         LoreChunk Chunk,
+        LoreVectorState Vector,
         DateTimeOffset IngestedAtUtc);
 
     private readonly Dictionary<string, LoreChunkState> _loreByChunkId = new(StringComparer.OrdinalIgnoreCase);
@@ -32,19 +43,23 @@ public sealed class LoreService : ILoreService, IPersonaMemoryService
         }
 
         var lore = new LoreChunk(
-            request.ChunkId,
-            request.Source,
-            request.Jurisdiction,
-            request.District,
-            request.TopicTags,
-            request.CampaignScope,
-            request.PackProfileLinkage,
-            request.Content);
+            request.ChunkId.Trim(),
+            request.Source.Trim(),
+            request.Jurisdiction.Trim(),
+            request.District.Trim(),
+            request.TopicTags.Trim(),
+            request.CampaignScope.Trim(),
+            request.PackProfileLinkage.Trim(),
+            request.Content.Trim(),
+            request.Region?.Trim(),
+            NormalizeApprovalState(request.ApprovalState));
+        var vector = BuildVector(lore);
 
         lock (_guard)
         {
-            _loreByChunkId[request.ChunkId] = new LoreChunkState(
+            _loreByChunkId[lore.ChunkId] = new LoreChunkState(
                 Chunk: lore,
+                Vector: vector,
                 IngestedAtUtc: DateTimeOffset.UtcNow);
         }
     }
@@ -68,6 +83,7 @@ public sealed class LoreService : ILoreService, IPersonaMemoryService
                     state.IngestedAtUtc,
                     Score = ScoreLoreChunk(state.Chunk, requestedDistrict, requestedTopic, requestedCampaign)
                 })
+                .Where(candidate => IsApproved(candidate.Chunk.ApprovalState))
                 .Where(candidate => !hasFilters || candidate.Score > 0)
                 .OrderByDescending(candidate => candidate.Score)
                 .ThenByDescending(candidate => candidate.IngestedAtUtc)
@@ -78,6 +94,55 @@ public sealed class LoreService : ILoreService, IPersonaMemoryService
             return new LoreSearchResult(
                 Query: string.Join(" | ", new[] { requestedDistrict, requestedTopic, requestedCampaign }.Where(static item => !string.IsNullOrWhiteSpace(item))),
                 Chunks: chunks,
+                GeneratedAtUtc: DateTimeOffset.UtcNow);
+        }
+    }
+
+    public LoreLensResult QueryLoreLens(LoreLensQuery request)
+    {
+        var queryText = request.QueryText?.Trim() ?? string.Empty;
+        var normalizedTopK = Math.Max(1, request.TopK);
+        var queryTokens = Tokenize(queryText);
+        var queryVector = BuildWeightedVector(queryTokens);
+        var appliedFilters = BuildAppliedFilters(request);
+
+        lock (_guard)
+        {
+            var matches = _loreByChunkId.Values
+                .Where(state => MatchesLoreLensFilters(state.Chunk, request))
+                .Select(state => BuildLoreLensCandidate(state, request, queryText, queryTokens, queryVector))
+                .Where(candidate => candidate is not null)
+                .Select(static candidate => candidate!)
+                .OrderByDescending(candidate => candidate.Score)
+                .ThenByDescending(candidate => candidate.State.IngestedAtUtc)
+                .Take(normalizedTopK)
+                .Select(candidate => new LoreChunkMatch(
+                    Chunk: candidate.State.Chunk,
+                    Score: candidate.Score,
+                    MatchedTerms: candidate.MatchedTerms,
+                    Snippet: candidate.Snippet,
+                    Vectorization: new LoreVectorization(
+                        Profile: VectorProfileName,
+                        TokenCount: candidate.State.Vector.TokenCount,
+                        Keywords: candidate.State.Vector.Keywords,
+                        VectorizedAtUtc: candidate.State.Vector.VectorizedAtUtc),
+                    Evidence: BuildLoreEvidence(candidate.State.Chunk, candidate.Score, candidate.MatchedTerms)))
+                .ToList();
+
+            var packProfiles = matches
+                .Select(match => match.Chunk.PackProfileLinkage)
+                .Where(static linkage => !string.IsNullOrWhiteSpace(linkage))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(static linkage => linkage, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+            return new LoreLensResult(
+                QueryText: queryText,
+                Retrieved: matches.Count,
+                VectorProfile: VectorProfileName,
+                AppliedFilters: appliedFilters,
+                PackProfileIds: packProfiles,
+                Matches: matches,
                 GeneratedAtUtc: DateTimeOffset.UtcNow);
         }
     }
@@ -146,6 +211,276 @@ public sealed class LoreService : ILoreService, IPersonaMemoryService
                 SessionContextTags = NormalizeValues(card.SessionContextTags)
             };
         }
+    }
+
+    private sealed record LoreLensCandidate(
+        LoreChunkState State,
+        double Score,
+        IReadOnlyList<string> MatchedTerms,
+        string Snippet);
+
+    private static LoreLensCandidate? BuildLoreLensCandidate(
+        LoreChunkState state,
+        LoreLensQuery request,
+        string queryText,
+        IReadOnlyList<string> queryTokens,
+        IReadOnlyDictionary<string, double> queryVector)
+    {
+        var semanticScore = ComputeCosineSimilarity(queryVector, state.Vector);
+        var metadataScore = ComputeMetadataBoost(state.Chunk, request, queryTokens);
+        var exactMatchScore = string.IsNullOrWhiteSpace(queryText)
+            ? 0d
+            : MatchText(state.Chunk.Content, queryText, exactWeight: 20, containsWeight: 12) / 100d;
+        var totalScore = semanticScore + metadataScore + exactMatchScore;
+        if (totalScore < Math.Max(0d, request.MinimumScore))
+        {
+            return null;
+        }
+
+        var matchedTerms = queryTokens
+            .Where(token => state.Vector.Weights.ContainsKey(token))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(8)
+            .ToArray();
+
+        return new LoreLensCandidate(
+            State: state,
+            Score: Math.Round(totalScore, 4),
+            MatchedTerms: matchedTerms,
+            Snippet: BuildSnippet(state.Chunk.Content, matchedTerms));
+    }
+
+    private static IReadOnlyList<string> BuildAppliedFilters(LoreLensQuery request)
+    {
+        var filters = new List<string>();
+        if (request.ApprovedOnly)
+        {
+            filters.Add("approved-only");
+        }
+
+        AddFilter(filters, "jurisdiction", request.Jurisdiction);
+        AddFilter(filters, "district", request.District);
+        AddFilter(filters, "region", request.Region);
+        AddFilter(filters, "topic", request.TopicTag);
+        AddFilter(filters, "campaign", request.CampaignScope);
+        AddFilter(filters, "pack", request.PackProfileId);
+        return filters;
+    }
+
+    private static void AddFilter(List<string> filters, string label, string? value)
+    {
+        if (!string.IsNullOrWhiteSpace(value))
+        {
+            filters.Add($"{label}:{value.Trim()}");
+        }
+    }
+
+    private static IReadOnlyList<EvidencePointer> BuildLoreEvidence(LoreChunk chunk, double score, IReadOnlyList<string> matchedTerms)
+    {
+        var evidence = new List<EvidencePointer>
+        {
+            new(
+                Kind: "lore-chunk",
+                Reference: chunk.ChunkId,
+                Label: $"{chunk.Source} [{chunk.District}]",
+                Source: "lore-lens"),
+            new(
+                Kind: "lore-score",
+                Reference: score.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture),
+                Label: $"Retrieval score {score:0.0000}",
+                Source: VectorProfileName)
+        };
+
+        if (!string.IsNullOrWhiteSpace(chunk.PackProfileLinkage))
+        {
+            evidence.Add(new EvidencePointer(
+                Kind: "pack-profile",
+                Reference: chunk.PackProfileLinkage,
+                Label: chunk.PackProfileLinkage,
+                Source: "lore-index"));
+        }
+
+        if (matchedTerms.Count > 0)
+        {
+            evidence.Add(new EvidencePointer(
+                Kind: "matched-terms",
+                Reference: string.Join(',', matchedTerms),
+                Label: string.Join(", ", matchedTerms),
+                Source: VectorProfileName));
+        }
+
+        return evidence;
+    }
+
+    private static bool MatchesLoreLensFilters(LoreChunk chunk, LoreLensQuery request)
+    {
+        if (request.ApprovedOnly && !IsApproved(chunk.ApprovalState))
+        {
+            return false;
+        }
+
+        return MatchesOptionalScope(chunk.Jurisdiction, request.Jurisdiction)
+            && MatchesOptionalScope(chunk.District, request.District)
+            && MatchesOptionalScope(chunk.Region, request.Region)
+            && MatchesOptionalScope(chunk.TopicTags, request.TopicTag)
+            && MatchesOptionalScope(chunk.CampaignScope, request.CampaignScope)
+            && MatchesOptionalScope(chunk.PackProfileLinkage, request.PackProfileId);
+    }
+
+    private static bool MatchesOptionalScope(string? candidate, string? requested) =>
+        string.IsNullOrWhiteSpace(requested) || MatchesScopedText(candidate, requested);
+
+    private static bool IsApproved(string? approvalState) =>
+        approvalState is not null
+        && (approvalState.Equals("approved", StringComparison.OrdinalIgnoreCase)
+            || approvalState.Equals("published", StringComparison.OrdinalIgnoreCase)
+            || approvalState.Equals("canonized", StringComparison.OrdinalIgnoreCase));
+
+    private static string NormalizeApprovalState(string? approvalState) =>
+        string.IsNullOrWhiteSpace(approvalState)
+            ? "approved"
+            : approvalState.Trim();
+
+    private static LoreVectorState BuildVector(LoreChunk chunk)
+    {
+        var weighted = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        AccumulateWeightedTokens(weighted, chunk.Source, 1.25);
+        AccumulateWeightedTokens(weighted, chunk.Jurisdiction, 1.5);
+        AccumulateWeightedTokens(weighted, chunk.District, 1.75);
+        AccumulateWeightedTokens(weighted, chunk.Region, 1.25);
+        AccumulateWeightedTokens(weighted, chunk.TopicTags, 1.75);
+        AccumulateWeightedTokens(weighted, chunk.CampaignScope, 1.5);
+        AccumulateWeightedTokens(weighted, chunk.PackProfileLinkage, 1.5);
+        AccumulateWeightedTokens(weighted, chunk.Content, 1);
+
+        var magnitude = Math.Sqrt(weighted.Values.Sum(weight => weight * weight));
+        var keywords = weighted
+            .OrderByDescending(static pair => pair.Value)
+            .ThenBy(static pair => pair.Key, StringComparer.OrdinalIgnoreCase)
+            .Take(8)
+            .Select(static pair => pair.Key)
+            .ToArray();
+
+        return new LoreVectorState(
+            Weights: weighted,
+            Magnitude: magnitude,
+            Keywords: keywords,
+            TokenCount: weighted.Count,
+            VectorizedAtUtc: DateTimeOffset.UtcNow);
+    }
+
+    private static IReadOnlyDictionary<string, double> BuildWeightedVector(IEnumerable<string> tokens)
+    {
+        var weighted = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        foreach (var token in tokens)
+        {
+            if (weighted.TryGetValue(token, out var current))
+            {
+                weighted[token] = current + 1;
+            }
+            else
+            {
+                weighted[token] = 1;
+            }
+        }
+
+        return weighted;
+    }
+
+    private static void AccumulateWeightedTokens(IDictionary<string, double> weighted, string? source, double weight)
+    {
+        foreach (var token in Tokenize(source))
+        {
+            if (weighted.TryGetValue(token, out var current))
+            {
+                weighted[token] = current + weight;
+            }
+            else
+            {
+                weighted[token] = weight;
+            }
+        }
+    }
+
+    private static double ComputeCosineSimilarity(IReadOnlyDictionary<string, double> queryVector, LoreVectorState state)
+    {
+        if (queryVector.Count == 0 || state.Magnitude <= 0)
+        {
+            return 0;
+        }
+
+        var dot = 0d;
+        var queryMagnitude = 0d;
+        foreach (var pair in queryVector)
+        {
+            queryMagnitude += pair.Value * pair.Value;
+            if (state.Weights.TryGetValue(pair.Key, out var value))
+            {
+                dot += pair.Value * value;
+            }
+        }
+
+        if (dot <= 0 || queryMagnitude <= 0)
+        {
+            return 0;
+        }
+
+        return dot / (Math.Sqrt(queryMagnitude) * state.Magnitude);
+    }
+
+    private static double ComputeMetadataBoost(LoreChunk chunk, LoreLensQuery request, IReadOnlyList<string> queryTokens)
+    {
+        var score = 0d;
+        score += MatchesOptionalScope(chunk.Jurisdiction, request.Jurisdiction) && !string.IsNullOrWhiteSpace(request.Jurisdiction) ? 0.2 : 0;
+        score += MatchesOptionalScope(chunk.District, request.District) && !string.IsNullOrWhiteSpace(request.District) ? 0.25 : 0;
+        score += MatchesOptionalScope(chunk.Region, request.Region) && !string.IsNullOrWhiteSpace(request.Region) ? 0.15 : 0;
+        score += MatchesOptionalScope(chunk.TopicTags, request.TopicTag) && !string.IsNullOrWhiteSpace(request.TopicTag) ? 0.2 : 0;
+        score += MatchesOptionalScope(chunk.CampaignScope, request.CampaignScope) && !string.IsNullOrWhiteSpace(request.CampaignScope) ? 0.15 : 0;
+        score += MatchesOptionalScope(chunk.PackProfileLinkage, request.PackProfileId) && !string.IsNullOrWhiteSpace(request.PackProfileId) ? 0.15 : 0;
+
+        foreach (var token in queryTokens)
+        {
+            score += MatchText(chunk.TopicTags, token, exactWeight: 6, containsWeight: 4) / 100d;
+            score += MatchText(chunk.Content, token, exactWeight: 4, containsWeight: 2) / 100d;
+        }
+
+        return score;
+    }
+
+    private static string BuildSnippet(string content, IReadOnlyList<string> matchedTerms)
+    {
+        const int maxLength = 160;
+        if (string.IsNullOrWhiteSpace(content))
+        {
+            return string.Empty;
+        }
+
+        if (matchedTerms.Count == 0)
+        {
+            return content.Length <= maxLength
+                ? content
+                : $"{content[..maxLength].TrimEnd()}...";
+        }
+
+        var firstMatch = matchedTerms
+            .Select(term => content.IndexOf(term, StringComparison.OrdinalIgnoreCase))
+            .Where(index => index >= 0)
+            .DefaultIfEmpty(0)
+            .Min();
+        var start = Math.Max(0, firstMatch - 40);
+        var length = Math.Min(maxLength, content.Length - start);
+        var snippet = content.Substring(start, length).Trim();
+        if (start > 0)
+        {
+            snippet = $"...{snippet}";
+        }
+
+        if (start + length < content.Length)
+        {
+            snippet = $"{snippet}...";
+        }
+
+        return snippet;
     }
 
     private static int ScoreLoreChunk(
@@ -341,5 +676,10 @@ public sealed class LoreService : ILoreService, IPersonaMemoryService
     private static string[] Tokenize(string? source) =>
         string.IsNullOrWhiteSpace(source)
             ? Array.Empty<string>()
-            : source.Split([' ', ',', ';', '|', '/', '\\', '-', '_'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            : source
+                .Split([' ', ',', ';', '|', '/', '\\', '-', '_', '.', ':', '(', ')', '[', ']'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(static token => token.Trim().ToLowerInvariant())
+                .Where(static token => token.Length >= 3)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
 }
