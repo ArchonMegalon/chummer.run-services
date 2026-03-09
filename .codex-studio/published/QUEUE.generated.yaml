@@ -1,4 +1,6 @@
-mode: replace
+mode: append
 items:
 - Break the catch-all contract file into narrower hosted contract families for relay,
   memory, media, docs, and AI gateway surfaces.
+- Keep registry, relay, Spider, media, and identity in the hosted repo and move legacy
+  app/tooling surfaces into a separate legacy or interoperability boundary.
