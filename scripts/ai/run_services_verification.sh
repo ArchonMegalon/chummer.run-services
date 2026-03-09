@@ -8,6 +8,18 @@ cd "$ROOT_DIR"
 TMP_DIR="${ROOT_DIR}/.tmp/run-services-verification"
 mkdir -p "$TMP_DIR"
 
+if [ ! -f Chummer.Play.Contracts/Chummer.Play.Contracts.csproj ]; then
+  echo "Chummer.Play.Contracts project is missing." >&2
+  exit 1
+fi
+
+if ! rg -n '<HintPath>\.\.\\Chummer\.Play\.Contracts\\bin\\\$\(Configuration\)\\net8\.0\\Chummer\.Play\.Contracts\.dll</HintPath>' \
+  Chummer.Run.Contracts/Chummer.Run.Contracts.csproj \
+  Chummer.Run.AI/Chummer.Run.AI.csproj >/dev/null; then
+  echo "Chummer.Play.Contracts consumers must point at the built canonical contract assembly." >&2
+  exit 1
+fi
+
 scripts/ai/build_r1_cleanroom.sh >/dev/null
 
 SDK_VERSION="$(dotnet --version)"

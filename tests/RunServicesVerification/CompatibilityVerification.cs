@@ -8,6 +8,9 @@ using MediaNpcVideoMessageResult = Chummer.Run.Contracts.Media.NpcVideoMessageRe
 using MediaPacketFactoryResult = Chummer.Run.Contracts.Media.PacketFactoryResult;
 using MediaPortraitForgeRequest = Chummer.Run.Contracts.Media.PortraitForgeRequest;
 using MediaPortraitVariant = Chummer.Run.Contracts.Media.PortraitVariant;
+using RegistryHubInstallEvent = Chummer.Run.Contracts.Registry.HubInstallEvent;
+using RegistryHubReviewRequest = Chummer.Run.Contracts.Registry.HubReviewRequest;
+using RegistryHubReviewResponse = Chummer.Run.Contracts.Registry.HubReviewResponse;
 using RunAiContracts = Chummer.Run.Contracts.AI;
 
 namespace RunServicesVerification;
@@ -19,6 +22,7 @@ internal static class CompatibilityVerification
         VerifyRelayCompatibilityDefaults();
         VerifyPlayCompatibilityShapes();
         VerifyMediaCompatibilityShapes();
+        VerifyRegistryCompatibilityShapes();
     }
 
     private static void VerifyRelayCompatibilityDefaults()
@@ -99,6 +103,13 @@ internal static class CompatibilityVerification
         VerificationAssert.True(
             Enum.GetNames(typeof(MediaMediaRenderJobState)).SequenceEqual(Enum.GetNames(typeof(RunAiContracts.MediaRenderJobState)), StringComparer.Ordinal),
             "Media job compatibility enums should remain aligned.");
+    }
+
+    private static void VerifyRegistryCompatibilityShapes()
+    {
+        AssertEquivalentShape(typeof(RegistryHubInstallEvent), typeof(RunAiContracts.HubInstallEvent));
+        AssertEquivalentShape(typeof(RegistryHubReviewRequest), typeof(RunAiContracts.HubReviewRequest));
+        AssertEquivalentShape(typeof(RegistryHubReviewResponse), typeof(RunAiContracts.HubReviewResponse));
     }
 
     private static void AssertEquivalentShape(Type canonicalType, Type compatibilityType)
