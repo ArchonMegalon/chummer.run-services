@@ -1,8 +1,8 @@
 using System.Reflection;
-using MediaAssetApprovalState = Chummer.Run.Contracts.Media.AssetApprovalState;
-using MediaAssetLifecyclePolicy = Chummer.Run.Contracts.Media.AssetLifecyclePolicy;
-using MediaMediaRenderJobState = Chummer.Run.Contracts.Media.MediaRenderJobState;
-using MediaMediaRenderJobStatus = Chummer.Run.Contracts.Media.MediaRenderJobStatus;
+using MediaAssetApprovalState = Chummer.Media.Contracts.AssetApprovalState;
+using MediaAssetLifecyclePolicy = Chummer.Media.Contracts.AssetLifecyclePolicy;
+using MediaMediaRenderJobState = Chummer.Media.Contracts.MediaRenderJobState;
+using MediaMediaRenderJobStatus = Chummer.Media.Contracts.MediaRenderJobStatus;
 using MediaNewsBriefResult = Chummer.Run.Contracts.Media.NewsBriefResult;
 using MediaNpcVideoMessageResult = Chummer.Run.Contracts.Media.NpcVideoMessageResult;
 using MediaPacketFactoryResult = Chummer.Run.Contracts.Media.PacketFactoryResult;

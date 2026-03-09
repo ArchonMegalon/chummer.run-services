@@ -1,5 +1,6 @@
 using Chummer.Run.AI.Services.Assets;
 using Chummer.Run.AI.Services.Creative;
+using Chummer.Media.Contracts;
 using Chummer.Run.Contracts.Media;
 using Microsoft.AspNetCore.Mvc;
 using System.Collections.Generic;

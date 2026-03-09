@@ -1,3 +1,4 @@
+using Chummer.Media.Contracts;
 using Chummer.Run.AI.Services.Assets;
 using Chummer.Run.AI.Services.Creative;
 using Chummer.Run.AI.Services.Session;

@@ -1,5 +1,6 @@
 using Chummer.Run.AI.Services.Assets;
 using Chummer.Run.AI.Services.Spider;
+using Chummer.Media.Contracts;
 using Chummer.Run.Contracts.Media;
 using System.Collections.Concurrent;
 using System.Text;

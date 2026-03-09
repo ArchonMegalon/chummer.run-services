@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Chummer.Media.Contracts;
 using Chummer.Run.Contracts.Media;
 using Chummer.Run.Contracts.Registry;
 using CanonicalTranscriptionProvider = Chummer.Run.Contracts.Transcription.ITranscriptionProvider;
@@ -61,14 +62,14 @@ public sealed record PortraitForgeResult(
     int RerollDepth = 0,
     IReadOnlyList<PortraitReviewRecord>? ReviewHistory = null);
 
-[Obsolete("Use Chummer.Run.Contracts.Media.AssetStorageClass.")]
+[Obsolete("Use Chummer.Media.Contracts.AssetStorageClass.")]
 public enum AssetStorageClass
 {
     ObjectStorage,
     LongTermObjectStorage
 }
 
-[Obsolete("Use Chummer.Run.Contracts.Media.AssetApprovalState.")]
+[Obsolete("Use Chummer.Media.Contracts.AssetApprovalState.")]
 public enum AssetApprovalState
 {
     Draft,
@@ -76,7 +77,7 @@ public enum AssetApprovalState
     Rejected
 }
 
-[Obsolete("Use Chummer.Run.Contracts.Media.AssetRetentionState.")]
+[Obsolete("Use Chummer.Media.Contracts.AssetRetentionState.")]
 public enum AssetRetentionState
 {
     CacheOnly,
@@ -87,7 +88,7 @@ public enum AssetRetentionState
     Expired
 }
 
-[Obsolete("Use Chummer.Run.Contracts.Media.AssetLifecyclePolicy.")]
+[Obsolete("Use Chummer.Media.Contracts.AssetLifecyclePolicy.")]
 public sealed record AssetLifecyclePolicy(
     TimeSpan CacheTtl,
     bool LongTermCache,
@@ -97,7 +98,7 @@ public sealed record AssetLifecyclePolicy(
     AssetStorageClass StorageClass = AssetStorageClass.ObjectStorage,
     bool AllowPersistentPinning = true);
 
-[Obsolete("Use Chummer.Run.Contracts.Media.AssetCatalogItem.")]
+[Obsolete("Use Chummer.Media.Contracts.AssetCatalogItem.")]
 public sealed record AssetCatalogItem(
     string AssetId,
     string Url,
@@ -116,7 +117,7 @@ public sealed record AssetCatalogItem(
     DateTimeOffset? LastAccessedAtUtc = null,
     DateTimeOffset? ApprovedAtUtc = null);
 
-[Obsolete("Use Chummer.Run.Contracts.Media.AssetRenderResult.")]
+[Obsolete("Use Chummer.Media.Contracts.AssetRenderResult.")]
 public sealed record AssetRenderResult(
     string AssetId,
     string Url,
@@ -127,20 +128,20 @@ public sealed record AssetRenderResult(
     AssetStorageClass StorageClass = AssetStorageClass.ObjectStorage,
     bool CacheReused = false);
 
-[Obsolete("Use Chummer.Run.Contracts.Media.AssetLifecycleMutationRequest.")]
+[Obsolete("Use Chummer.Media.Contracts.AssetLifecycleMutationRequest.")]
 public sealed record AssetLifecycleMutationRequest(
     AssetApprovalState? ApprovalState = null,
     bool? Pin = null,
     bool? Persist = null,
     string? Reason = null);
 
-[Obsolete("Use Chummer.Run.Contracts.Media.AssetLifecycleSweepResult.")]
+[Obsolete("Use Chummer.Media.Contracts.AssetLifecycleSweepResult.")]
 public sealed record AssetLifecycleSweepResult(
     int ExpiredAssetCount,
     int ActiveAssetCount,
     DateTimeOffset SweptAtUtc);
 
-[Obsolete("Use Chummer.Run.Contracts.Media.MediaRenderJobType.")]
+[Obsolete("Use Chummer.Media.Contracts.MediaRenderJobType.")]
 public enum MediaRenderJobType
 {
     PortraitVariant,
@@ -153,7 +154,7 @@ public enum MediaRenderJobType
     PacketThumbnail
 }
 
-[Obsolete("Use Chummer.Run.Contracts.Media.MediaRenderJobState.")]
+[Obsolete("Use Chummer.Media.Contracts.MediaRenderJobState.")]
 public enum MediaRenderJobState
 {
     Queued,
@@ -163,7 +164,7 @@ public enum MediaRenderJobState
     Expired
 }
 
-[Obsolete("Use Chummer.Run.Contracts.Media.MediaRenderJobEnqueueRequest.")]
+[Obsolete("Use Chummer.Media.Contracts.MediaRenderJobEnqueueRequest.")]
 public sealed record MediaRenderJobEnqueueRequest(
     MediaRenderJobType JobType,
     string DeduplicationKey,
@@ -176,7 +177,7 @@ public sealed record MediaRenderJobEnqueueRequest(
     bool PersistOnApproval = false,
     bool AllowPersistentPinning = true);
 
-[Obsolete("Use Chummer.Run.Contracts.Media.MediaRenderJobStatus.")]
+[Obsolete("Use Chummer.Media.Contracts.MediaRenderJobStatus.")]
 public sealed record MediaRenderJobStatus(
     string JobId,
     MediaRenderJobType JobType,
