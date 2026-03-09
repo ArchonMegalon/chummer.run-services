@@ -173,7 +173,7 @@ internal static class ApprovalAndMediaVerification
         var ledger = new SessionLedgerService();
         await ledger.MergeEventsAsync(
         [
-            new Chummer.Run.Contracts.AI.SessionEventEnvelope(
+            new SessionEventEnvelope(
                 SessionId: "session-77",
                 SceneId: "scene-7",
                 EventType: "alarm-tripped",

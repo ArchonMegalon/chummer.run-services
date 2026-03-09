@@ -1,4 +1,3 @@
-using Chummer.Run.Contracts.AI;
 using System.Collections.Concurrent;
 
 namespace Chummer.Run.AI.Services.Gateway;

@@ -1,5 +1,4 @@
 using Chummer.Run.AI.Services.Session;
-using Chummer.Run.Contracts.AI;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Chummer.Run.AI.Controllers;

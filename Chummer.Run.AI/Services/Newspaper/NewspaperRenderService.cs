@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Chummer.Run.AI.Services.Gateway;
-using Chummer.Run.Contracts.AI;
 using Chummer.Run.Contracts.AI.Newspaper;
 
 namespace Chummer.Run.AI.Services.Newspaper;

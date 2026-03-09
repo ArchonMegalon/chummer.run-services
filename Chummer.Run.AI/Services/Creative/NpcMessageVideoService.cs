@@ -4,8 +4,8 @@ using Chummer.Run.Contracts.Media;
 using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
-using DeliveryOutboxCreateRequest = Chummer.Run.Contracts.AI.DeliveryOutboxCreateRequest;
-using DeliveryOutboxMessage = Chummer.Run.Contracts.AI.DeliveryOutboxMessage;
+using DeliveryOutboxCreateRequest = Chummer.Play.Contracts.Spider.DeliveryOutboxCreateRequest;
+using DeliveryOutboxMessage = Chummer.Play.Contracts.Spider.DeliveryOutboxMessage;
 
 namespace Chummer.Run.AI.Services.Creative;
 

@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Chummer.Run.AI.Services.Gateway;
 using Chummer.Run.AI.Services.Session;
-using Chummer.Run.Contracts.AI;
 
 namespace Chummer.Run.AI.Services.Spider;
 

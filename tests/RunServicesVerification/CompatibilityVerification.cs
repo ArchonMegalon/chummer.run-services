@@ -1,5 +1,4 @@
 using System.Reflection;
-using Chummer.Run.Contracts.AI;
 using MediaAssetApprovalState = Chummer.Run.Contracts.Media.AssetApprovalState;
 using MediaAssetLifecyclePolicy = Chummer.Run.Contracts.Media.AssetLifecyclePolicy;
 using MediaMediaRenderJobState = Chummer.Run.Contracts.Media.MediaRenderJobState;
@@ -9,6 +8,7 @@ using MediaNpcVideoMessageResult = Chummer.Run.Contracts.Media.NpcVideoMessageRe
 using MediaPacketFactoryResult = Chummer.Run.Contracts.Media.PacketFactoryResult;
 using MediaPortraitForgeRequest = Chummer.Run.Contracts.Media.PortraitForgeRequest;
 using MediaPortraitVariant = Chummer.Run.Contracts.Media.PortraitVariant;
+using RunAiContracts = Chummer.Run.Contracts.AI;
 
 namespace RunServicesVerification;
 
@@ -17,12 +17,13 @@ internal static class CompatibilityVerification
     public static void Run()
     {
         VerifyRelayCompatibilityDefaults();
+        VerifyPlayCompatibilityShapes();
         VerifyMediaCompatibilityShapes();
     }
 
     private static void VerifyRelayCompatibilityDefaults()
     {
-        var bundle = new SessionRuntimeBundleResponse(
+        var bundle = new RunAiContracts.SessionRuntimeBundleResponse(
             SessionId: "session-1",
             SceneId: "scene-1",
             BundleVersion: "bundle-1",
@@ -35,7 +36,7 @@ internal static class CompatibilityVerification
             OfflineCapable: true,
             CollaborationMode: "portable",
             SupportedExchangeFormats: ["foundry-json", "portable-cache"]);
-        var delta = new SessionDeltaProjection(
+        var delta = new RunAiContracts.SessionDeltaProjection(
             SessionId: "session-1",
             SceneId: "scene-1",
             Version: 3,
@@ -43,7 +44,7 @@ internal static class CompatibilityVerification
             GeneratedAtUtc: DateTimeOffset.Parse("2026-03-09T12:00:00+00:00"),
             Events:
             [
-                new SessionEventEnvelope(
+                new RunAiContracts.SessionEventEnvelope(
                     SessionId: "session-1",
                     SceneId: "scene-1",
                     EventType: "alarm-tripped",
@@ -57,21 +58,46 @@ internal static class CompatibilityVerification
         VerificationAssert.Equal("session_events_vnext", delta.ContractFamily, "Legacy relay projections should preserve the canonical relay family.");
     }
 
-    private static void VerifyMediaCompatibilityShapes()
+    private static void VerifyPlayCompatibilityShapes()
     {
-        AssertEquivalentShape(typeof(MediaPortraitForgeRequest), typeof(Chummer.Run.Contracts.AI.PortraitForgeRequest));
-        AssertEquivalentShape(typeof(MediaPortraitVariant), typeof(Chummer.Run.Contracts.AI.PortraitVariant));
-        AssertEquivalentShape(typeof(MediaAssetLifecyclePolicy), typeof(Chummer.Run.Contracts.AI.AssetLifecyclePolicy));
-        AssertEquivalentShape(typeof(MediaMediaRenderJobStatus), typeof(Chummer.Run.Contracts.AI.MediaRenderJobStatus));
-        AssertEquivalentShape(typeof(MediaPacketFactoryResult), typeof(Chummer.Run.Contracts.AI.PacketFactoryResult));
-        AssertEquivalentShape(typeof(MediaNewsBriefResult), typeof(Chummer.Run.Contracts.AI.NewsBriefResult));
-        AssertEquivalentShape(typeof(MediaNpcVideoMessageResult), typeof(Chummer.Run.Contracts.AI.NpcVideoMessageResult));
+        AssertEquivalentShape(typeof(SubmitObservationRequest), typeof(RunAiContracts.SubmitObservationRequest));
+        AssertEquivalentShape(typeof(ProviderRouteRequest), typeof(RunAiContracts.ProviderRouteRequest));
+        AssertEquivalentShape(typeof(PromptTemplate), typeof(RunAiContracts.PromptTemplate));
+        AssertEquivalentShape(typeof(GatewayStatus), typeof(RunAiContracts.GatewayStatus));
+        AssertEquivalentShape(typeof(SessionEventEnvelope), typeof(RunAiContracts.SessionEventEnvelope));
+        AssertEquivalentShape(typeof(SessionRuntimeBundleDto), typeof(RunAiContracts.SessionRuntimeBundleDto));
+        AssertEquivalentShape(typeof(SessionMemoryDraftRequest), typeof(RunAiContracts.SessionMemoryDraftRequest));
+        AssertEquivalentShape(typeof(PersonaMemoryResult), typeof(RunAiContracts.PersonaMemoryResult));
+        AssertEquivalentShape(typeof(SpiderObservation), typeof(RunAiContracts.SpiderObservation));
+        AssertEquivalentShape(typeof(PolicyDecision), typeof(RunAiContracts.PolicyDecision));
+        AssertEquivalentShape(typeof(RuntimeDocQuery), typeof(RunAiContracts.RuntimeDocQuery));
 
         VerificationAssert.True(
-            Enum.GetNames(typeof(MediaAssetApprovalState)).SequenceEqual(Enum.GetNames(typeof(Chummer.Run.Contracts.AI.AssetApprovalState)), StringComparer.Ordinal),
+            Enum.GetNames(typeof(AiProvider)).SequenceEqual(Enum.GetNames(typeof(RunAiContracts.AiProvider)), StringComparer.Ordinal),
+            "Gateway provider compatibility enums should remain aligned.");
+        VerificationAssert.True(
+            Enum.GetNames(typeof(PromptGroundingKind)).SequenceEqual(Enum.GetNames(typeof(RunAiContracts.PromptGroundingKind)), StringComparer.Ordinal),
+            "Gateway grounding compatibility enums should remain aligned.");
+        VerificationAssert.True(
+            Enum.GetNames(typeof(InterruptionLevel)).SequenceEqual(Enum.GetNames(typeof(RunAiContracts.InterruptionLevel)), StringComparer.Ordinal),
+            "Spider interruption compatibility enums should remain aligned.");
+    }
+
+    private static void VerifyMediaCompatibilityShapes()
+    {
+        AssertEquivalentShape(typeof(MediaPortraitForgeRequest), typeof(RunAiContracts.PortraitForgeRequest));
+        AssertEquivalentShape(typeof(MediaPortraitVariant), typeof(RunAiContracts.PortraitVariant));
+        AssertEquivalentShape(typeof(MediaAssetLifecyclePolicy), typeof(RunAiContracts.AssetLifecyclePolicy));
+        AssertEquivalentShape(typeof(MediaMediaRenderJobStatus), typeof(RunAiContracts.MediaRenderJobStatus));
+        AssertEquivalentShape(typeof(MediaPacketFactoryResult), typeof(RunAiContracts.PacketFactoryResult));
+        AssertEquivalentShape(typeof(MediaNewsBriefResult), typeof(RunAiContracts.NewsBriefResult));
+        AssertEquivalentShape(typeof(MediaNpcVideoMessageResult), typeof(RunAiContracts.NpcVideoMessageResult));
+
+        VerificationAssert.True(
+            Enum.GetNames(typeof(MediaAssetApprovalState)).SequenceEqual(Enum.GetNames(typeof(RunAiContracts.AssetApprovalState)), StringComparer.Ordinal),
             "Approval state compatibility enums should remain aligned.");
         VerificationAssert.True(
-            Enum.GetNames(typeof(MediaMediaRenderJobState)).SequenceEqual(Enum.GetNames(typeof(Chummer.Run.Contracts.AI.MediaRenderJobState)), StringComparer.Ordinal),
+            Enum.GetNames(typeof(MediaMediaRenderJobState)).SequenceEqual(Enum.GetNames(typeof(RunAiContracts.MediaRenderJobState)), StringComparer.Ordinal),
             "Media job compatibility enums should remain aligned.");
     }
 

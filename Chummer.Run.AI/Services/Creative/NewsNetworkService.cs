@@ -5,10 +5,10 @@ using Chummer.Run.Contracts.Media;
 using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
-using DeliveryOutboxCreateRequest = Chummer.Run.Contracts.AI.DeliveryOutboxCreateRequest;
-using DeliveryOutboxMessage = Chummer.Run.Contracts.AI.DeliveryOutboxMessage;
-using SessionMemoryDraftRequest = Chummer.Run.Contracts.AI.SessionMemoryDraftRequest;
-using SessionMemoryEvidence = Chummer.Run.Contracts.AI.SessionMemoryEvidence;
+using DeliveryOutboxCreateRequest = Chummer.Play.Contracts.Spider.DeliveryOutboxCreateRequest;
+using DeliveryOutboxMessage = Chummer.Play.Contracts.Spider.DeliveryOutboxMessage;
+using SessionMemoryDraftRequest = Chummer.Play.Contracts.Memory.SessionMemoryDraftRequest;
+using SessionMemoryEvidence = Chummer.Play.Contracts.Memory.SessionMemoryEvidence;
 
 namespace Chummer.Run.AI.Services.Creative;
 

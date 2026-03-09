@@ -1,4 +1,13 @@
-using Chummer.Run.Contracts.AI;
+
+using EvidencePointer = Chummer.Run.Contracts.AI.EvidencePointer;
+using LoreChunk = Chummer.Run.Contracts.AI.LoreChunk;
+using LoreChunkMatch = Chummer.Run.Contracts.AI.LoreChunkMatch;
+using LoreIngestionRequest = Chummer.Run.Contracts.AI.LoreIngestionRequest;
+using LoreLensQuery = Chummer.Run.Contracts.AI.LoreLensQuery;
+using LoreLensResult = Chummer.Run.Contracts.AI.LoreLensResult;
+using LoreSearchRequest = Chummer.Run.Contracts.AI.LoreSearchRequest;
+using LoreSearchResult = Chummer.Run.Contracts.AI.LoreSearchResult;
+using LoreVectorization = Chummer.Run.Contracts.AI.LoreVectorization;
 
 namespace Chummer.Run.AI.Services.Lore;
 

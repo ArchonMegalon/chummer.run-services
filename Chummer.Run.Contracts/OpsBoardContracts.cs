@@ -1,5 +1,5 @@
 using System.ComponentModel.DataAnnotations;
-using Chummer.Run.Contracts.AI;
+using Chummer.Play.Contracts.Spider;
 
 namespace Chummer.Run.Contracts.Ops;
 

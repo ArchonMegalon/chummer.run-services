@@ -1,7 +1,11 @@
 using Chummer.Run.AI.Services.Gateway;
 using Chummer.Run.AI.Services.Lore;
 using Chummer.Run.AI.Services.Session;
-using Chummer.Run.Contracts.AI;
+using LoreIngestionRequest = Chummer.Run.Contracts.AI.LoreIngestionRequest;
+using LoreLensQuery = Chummer.Run.Contracts.AI.LoreLensQuery;
+using LoreLensResult = Chummer.Run.Contracts.AI.LoreLensResult;
+using LoreSearchRequest = Chummer.Run.Contracts.AI.LoreSearchRequest;
+using LoreSearchResult = Chummer.Run.Contracts.AI.LoreSearchResult;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Chummer.Run.AI.Controllers;

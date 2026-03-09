@@ -1,4 +1,3 @@
-using Chummer.Run.Contracts.AI;
 using Chummer.Run.AI.Services.Gateway;
 using Chummer.Run.AI.Services.Assets;
 using Chummer.Run.AI.Services.Creative;
@@ -76,7 +75,7 @@ builder.Services.AddSingleton<INewspaperRenderService, NewspaperRenderService>()
 builder.Services.AddSingleton<CanonicalTranscriptionProvider, LocalTranscriptionProvider>();
 #pragma warning disable CS0618
 builder.Services.AddSingleton<Chummer.Run.Contracts.AI.ITranscriptionProvider>(sp =>
-    new LegacyTranscriptionProviderAdapter(sp.GetRequiredService<CanonicalTranscriptionProvider>()));
+    new Chummer.Run.Contracts.AI.LegacyTranscriptionProviderAdapter(sp.GetRequiredService<CanonicalTranscriptionProvider>()));
 #pragma warning restore CS0618
 
 builder.Services.AddHttpClient(GatewayProviderClientNames.BrowserAct, client =>

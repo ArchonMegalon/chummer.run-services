@@ -1,4 +1,5 @@
-using Chummer.Run.Contracts.AI;
+using Chummer.Play.Contracts.Memory;
+using Chummer.Play.Contracts.Spider;
 
 namespace Chummer.Run.Contracts.Media;
 

@@ -1,5 +1,4 @@
 using Chummer.Run.AI.Services.Session;
-using Chummer.Run.Contracts.AI;
 
 namespace Chummer.Run.AI.Services.Spider;
 

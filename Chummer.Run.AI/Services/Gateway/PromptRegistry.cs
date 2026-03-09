@@ -2,7 +2,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Chummer.Run.Contracts.AI;
 using System.Collections.Concurrent;
 
 namespace Chummer.Run.AI.Services.Gateway;

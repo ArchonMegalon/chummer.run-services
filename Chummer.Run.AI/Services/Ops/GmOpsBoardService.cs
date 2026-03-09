@@ -1,6 +1,5 @@
 using Chummer.Run.AI.Services.Session;
 using Chummer.Run.AI.Services.Spider;
-using Chummer.Run.Contracts.AI;
 using Chummer.Run.Contracts.Ops;
 using System.Collections.Concurrent;
 

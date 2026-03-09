@@ -25,6 +25,7 @@ if [[ ! -f "$CSC_DLL" || -z "$NETCORE_REF_DIR" || -z "$ASPNET_REF_DIR" || -z "$N
   exit 1
 fi
 
+cp Chummer.Play.Contracts/bin/Debug/net8.0/Chummer.Play.Contracts.dll "$TMP_DIR/"
 cp Chummer.Run.Api/bin/Debug/net8.0/Chummer.Run.Api.dll "$TMP_DIR/"
 cp Chummer.Run.Identity/bin/Debug/net8.0/Chummer.Run.Identity.dll "$TMP_DIR/"
 cp Chummer.Run.Registry/bin/Debug/net8.0/Chummer.Run.Registry.dll "$TMP_DIR/"
@@ -44,7 +45,7 @@ cp Chummer.Run.Contracts/bin/Debug/net8.0/Chummer.Run.Contracts.dll "$TMP_DIR/"
   for dll in "$ASPNET_REF_DIR"/*.dll; do
     echo "-r:${dll}"
   done
-  for dll in "$TMP_DIR"/Chummer.Run.*.dll; do
+  for dll in "$TMP_DIR"/Chummer*.dll; do
     echo "-r:${dll}"
   done
   find "${ROOT_DIR}/tests/RunServicesVerification" -maxdepth 1 -name '*.cs' | sort
