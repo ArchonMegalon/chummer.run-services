@@ -105,8 +105,11 @@ internal static class HubExtractionReadinessVerification
                      "WL-089",
                      "4367",
                      "8697",
+                     "21924",
+                     "2369",
                      "Chummer.Run.Registry",
                      "Chummer.Media.Contracts",
+                     "PublicationVerification.cs",
                      "LEGACY_INTEROP_BOUNDARY.md",
                      "legacy-interop-boundary.manifest",
                      "PROGRAM_MILESTONES.yaml",
@@ -130,12 +133,18 @@ internal static class HubExtractionReadinessVerification
                      "repo_execution_tracks:",
                      "project: hub",
                      "id: P0",
+                     "id: P1",
+                     "id: P3",
                      "parent_milestone: C0",
                      "WL-089",
+                     "WL-090",
+                     "WL-092",
+                     "2369",
                      "WL-121",
                      "WL-131",
                      "4367",
-                     "8697"
+                     "8697",
+                     "21924"
                  })
         {
             VerificationAssert.True(

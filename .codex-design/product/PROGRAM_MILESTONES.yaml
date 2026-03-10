@@ -317,3 +317,55 @@ repo_execution_tracks:
     - candidate_id: 8697
       finding_key: project.media_contracts_mix_render_and_narrative
       disposition: covered_by_render_only_media_package_acceptance_and_verification
+    - candidate_id: 21924
+      finding_key: project.media_contracts_mix_render_and_narrative
+      disposition: covered_by_render_only_media_package_acceptance_and_verification
+  - id: P1
+    parent_milestone: C0
+    title: Relay/runtime lockstep alignment
+    status: done
+    owners:
+    - chummer.run-services
+    completion_date: 2026-03-10
+    confidence: high
+    contract_sets:
+    - session_events_vnext
+    - runtime_dtos_vnext
+    blockers_addressed:
+    - BLK-003
+    verification:
+    - tests/RunServicesVerification/RelayVerification.cs
+    - tests/RunServicesVerification/CompatibilityVerification.cs
+    - tests/RunServicesSmoke/Program.cs
+    - bash scripts/ai/verify.sh
+    executable_backlog:
+    - WL-090
+  - id: P3
+    parent_milestone: C0
+    title: Group-level asset review and publication seam mapping
+    status: done
+    owners:
+    - chummer.run-services
+    completion_date: 2026-03-10
+    confidence: high
+    contract_sets:
+    - hub_registry_vnext
+    blockers_addressed:
+    - BLK-002
+    verification:
+    - tests/RunServicesVerification/PublicationVerification.cs
+    - tests/RunServicesSmoke/Program.cs
+    - bash scripts/ai/verify.sh
+    executable_backlog:
+    - WL-092
+    - WL-100
+    - WL-114
+    - WL-128
+    - WL-141
+    auditor_findings:
+    - candidate_id: 27
+      finding_key: project.uncovered_scope
+      disposition: mapped_to_explicit_publication_seam_work
+    - candidate_id: 2369
+      finding_key: project.queue_exhausted_with_uncovered_scope
+      disposition: mapped_to_explicit_publication_seam_work
