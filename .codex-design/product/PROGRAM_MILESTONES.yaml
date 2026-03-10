@@ -129,3 +129,8 @@ groups:
       objective: Reconcile resurfaced queue publication requesting milestone mapping for the `chummer-hub-registry` scaffold catalog/publication/install/runtime-head boundary against existing executable Hub backlog.
       status: done
       resolution_note: Queue prompt is already covered by existing Hub executable work (WL-085, WL-091, WL-093, WL-101); stale duplicate add-mapping overlay item retired.
+    - milestone_id: P4
+      worklist_id: WL-113
+      objective: Reconcile resurfaced queue publication for dedicated `Chummer.Play.Contracts` plus `/api/play/*` seam milestone mapping/public-backlog prompts against completed hosted play boundary work.
+      status: done
+      resolution_note: Queue prompts are already covered by completed hosted play seam work (WL-086 and WL-096); stale duplicate play overlay items retired.
