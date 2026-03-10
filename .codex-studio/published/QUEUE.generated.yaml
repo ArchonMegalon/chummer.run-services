@@ -12,8 +12,6 @@ items:
   still shares the run-services repo root with hosted-service code..
 - Publish or append runnable backlog for Additional Hub milestone families beyond
   the current queued work remain unmaterialized..
-- Publish or append runnable backlog for Group-level asset review and publication
-  seams still need explicit milestone mapping..
 - Publish or append runnable backlog for Dedicated `Chummer.Play.Contracts` and `/api/play/*`
   seams are not yet public package/API reality for the new play repo..
 - Publish or append runnable backlog for The `chummer-hub-registry` split exists as
