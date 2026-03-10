@@ -144,3 +144,8 @@ groups:
       objective: Reconcile resurfaced queue publication requesting dependency-light media DTO ownership boundaries against completed package split work.
       status: done
       resolution_note: Queue prompt is already covered by completed media contract boundary work (WL-088, WL-095, WL-104); stale duplicate overlay item retired after confirming `Chummer.Media.Contracts` remains dependency-free and play/session-policy independent.
+    - milestone_id: P4
+      worklist_id: WL-117
+      objective: Reconcile resurfaced queue publication for hub milestone-coverage completion against already-completed registry truth work.
+      status: done
+      resolution_note: Queue prompt is already satisfied by completed hub milestone coverage modeling (WL-091, with prior candidate-28 reconciliation in WL-101); stale duplicate overlay item retired.
