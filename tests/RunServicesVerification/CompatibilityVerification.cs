@@ -6,9 +6,13 @@ using MediaMediaRenderJobState = Chummer.Media.Contracts.MediaRenderJobState;
 using MediaMediaRenderJobStatus = Chummer.Media.Contracts.MediaRenderJobStatus;
 using MediaNewsBriefResult = Chummer.Run.Contracts.Media.NewsBriefResult;
 using MediaNpcVideoMessageResult = Chummer.Run.Contracts.Media.NpcVideoMessageResult;
+using MediaPacketArtifactHandle = Chummer.Media.Contracts.PacketArtifactHandle;
+using MediaPacketArtifactRole = Chummer.Media.Contracts.PacketArtifactRole;
 using MediaPacketFactoryResult = Chummer.Run.Contracts.Media.PacketFactoryResult;
 using MediaPortraitForgeRequest = Chummer.Run.Contracts.Media.PortraitForgeRequest;
 using MediaPortraitVariant = Chummer.Run.Contracts.Media.PortraitVariant;
+using MediaRouteCinemaArtifactHandle = Chummer.Media.Contracts.RouteCinemaArtifactHandle;
+using MediaRouteCinemaArtifactRole = Chummer.Media.Contracts.RouteCinemaArtifactRole;
 using RegistryHubInstallEvent = Chummer.Run.Contracts.Registry.HubInstallEvent;
 using RegistryHubReviewRequest = Chummer.Run.Contracts.Registry.HubReviewRequest;
 using RegistryHubReviewResponse = Chummer.Run.Contracts.Registry.HubReviewResponse;
@@ -129,7 +133,9 @@ internal static class CompatibilityVerification
         AssertEquivalentShape(typeof(MediaPortraitVariant), typeof(RunAiContracts.PortraitVariant));
         AssertEquivalentShape(typeof(MediaAssetLifecyclePolicy), typeof(RunAiContracts.AssetLifecyclePolicy));
         AssertEquivalentShape(typeof(MediaMediaRenderJobStatus), typeof(RunAiContracts.MediaRenderJobStatus));
+        AssertEquivalentShape(typeof(MediaPacketArtifactHandle), typeof(RunAiContracts.PacketArtifactHandle));
         AssertEquivalentShape(typeof(MediaPacketFactoryResult), typeof(RunAiContracts.PacketFactoryResult));
+        AssertEquivalentShape(typeof(MediaRouteCinemaArtifactHandle), typeof(RunAiContracts.RouteCinemaArtifactHandle));
         AssertEquivalentShape(typeof(MediaNewsBriefResult), typeof(RunAiContracts.NewsBriefResult));
         AssertEquivalentShape(typeof(MediaNpcVideoMessageResult), typeof(RunAiContracts.NpcVideoMessageResult));
 
@@ -139,6 +145,12 @@ internal static class CompatibilityVerification
         VerificationAssert.True(
             Enum.GetNames(typeof(MediaMediaRenderJobState)).SequenceEqual(Enum.GetNames(typeof(RunAiContracts.MediaRenderJobState)), StringComparer.Ordinal),
             "Media job compatibility enums should remain aligned.");
+        VerificationAssert.True(
+            Enum.GetNames(typeof(MediaPacketArtifactRole)).SequenceEqual(Enum.GetNames(typeof(RunAiContracts.PacketArtifactRole)), StringComparer.Ordinal),
+            "Packet artifact role compatibility enums should remain aligned.");
+        VerificationAssert.True(
+            Enum.GetNames(typeof(MediaRouteCinemaArtifactRole)).SequenceEqual(Enum.GetNames(typeof(RunAiContracts.RouteCinemaArtifactRole)), StringComparer.Ordinal),
+            "Route cinema artifact role compatibility enums should remain aligned.");
     }
 
     private static void VerifyRegistryCompatibilityShapes()

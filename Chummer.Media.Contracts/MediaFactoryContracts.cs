@@ -114,3 +114,32 @@ public sealed record MediaRenderJobStatus(
     string? AssetId,
     TimeSpan? CacheTtl,
     string? Error);
+
+public enum PacketArtifactRole
+{
+    Preview,
+    Pdf,
+    Thumbnail
+}
+
+public sealed record PacketArtifactHandle(
+    PacketArtifactRole Role,
+    string Category,
+    string JobId,
+    MediaRenderJobState JobState,
+    string? AssetId = null,
+    TimeSpan? CacheTtl = null);
+
+public enum RouteCinemaArtifactRole
+{
+    Preview,
+    Video
+}
+
+public sealed record RouteCinemaArtifactHandle(
+    RouteCinemaArtifactRole Role,
+    string Category,
+    string JobId,
+    MediaRenderJobState JobState,
+    string? AssetId = null,
+    TimeSpan? CacheTtl = null);

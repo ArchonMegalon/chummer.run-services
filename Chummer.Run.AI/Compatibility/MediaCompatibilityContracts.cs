@@ -191,7 +191,7 @@ internal sealed record PacketFactoryRequest(
     IReadOnlyList<string>? References = null,
     IReadOnlyList<PacketAttachmentRequest>? Attachments = null);
 
-[Obsolete("Use Chummer.Run.Contracts.Media.PacketArtifactRole.")]
+[Obsolete("Use Chummer.Media.Contracts.PacketArtifactRole.")]
 internal enum PacketArtifactRole
 {
     Preview,
@@ -207,7 +207,7 @@ internal enum PacketAttachmentTargetKind
     Export
 }
 
-[Obsolete("Use Chummer.Run.Contracts.Media.PacketArtifactHandle.")]
+[Obsolete("Use Chummer.Media.Contracts.PacketArtifactHandle.")]
 internal sealed record PacketArtifactHandle(
     PacketArtifactRole Role,
     string Category,
@@ -256,14 +256,14 @@ internal sealed record RouteCinemaRequest(
     string TargetNode,
     string SceneContext);
 
-[Obsolete("Use Chummer.Run.Contracts.Media.RouteCinemaArtifactRole.")]
+[Obsolete("Use Chummer.Media.Contracts.RouteCinemaArtifactRole.")]
 internal enum RouteCinemaArtifactRole
 {
     Preview,
     Video
 }
 
-[Obsolete("Use Chummer.Run.Contracts.Media.RouteCinemaArtifactHandle.")]
+[Obsolete("Use Chummer.Media.Contracts.RouteCinemaArtifactHandle.")]
 internal sealed record RouteCinemaArtifactHandle(
     RouteCinemaArtifactRole Role,
     string Category,

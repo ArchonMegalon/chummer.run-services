@@ -59,27 +59,12 @@ public sealed record PacketFactoryRequest(
     IReadOnlyList<string>? References = null,
     IReadOnlyList<PacketAttachmentRequest>? Attachments = null);
 
-public enum PacketArtifactRole
-{
-    Preview,
-    Pdf,
-    Thumbnail
-}
-
 public enum PacketAttachmentTargetKind
 {
     Campaign,
     Message,
     Export
 }
-
-public sealed record PacketArtifactHandle(
-    PacketArtifactRole Role,
-    string Category,
-    string JobId,
-    MediaRenderJobState JobState,
-    string? AssetId = null,
-    TimeSpan? CacheTtl = null);
 
 public sealed record PacketAttachmentRequest(
     PacketAttachmentTargetKind TargetKind,
@@ -115,20 +100,6 @@ public sealed record RouteCinemaRequest(
     string SourceNode,
     string TargetNode,
     string SceneContext);
-
-public enum RouteCinemaArtifactRole
-{
-    Preview,
-    Video
-}
-
-public sealed record RouteCinemaArtifactHandle(
-    RouteCinemaArtifactRole Role,
-    string Category,
-    string JobId,
-    MediaRenderJobState JobState,
-    string? AssetId = null,
-    TimeSpan? CacheTtl = null);
 
 public sealed record RouteCinemaResult(
     string RouteCinemaId,
