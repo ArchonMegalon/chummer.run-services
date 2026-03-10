@@ -23,6 +23,8 @@ public interface IHubArtifactStore
     HubArtifactDeleteAttemptResponse AttemptDelete(string id);
     HubArtifactIdentifier RegisterInstall(string id, HubInstallEvent installEvent);
     HubReviewListResponse AddReview(string artifactId, HubReviewRequest request);
+    HubArtifactStoreBackupPackage ExportBackup();
+    void RestoreBackup(HubArtifactStoreBackupPackage backup);
     PipelineProjection GetRegistryPipelineProjection();
 }
 
@@ -495,6 +497,87 @@ public sealed class HubArtifactStore : IHubArtifactStore
                 Recent: _deadLetters.Take(25).ToArray()));
     }
 
+    public HubArtifactStoreBackupPackage ExportBackup()
+    {
+        lock (_sync)
+        {
+            var artifacts = _artifacts.Values
+                .OrderBy(item => item.Id, StringComparer.OrdinalIgnoreCase)
+                .Select(ToBackupArtifact)
+                .ToArray();
+            var runtimeBundleArtifacts = _runtimeBundleArtifacts.Values
+                .OrderBy(item => item.ArtifactId, StringComparer.OrdinalIgnoreCase)
+                .Select(ToBackupRuntimeBundleArtifact)
+                .ToArray();
+            var runtimeBundleHeads = _runtimeBundleHeads.Values
+                .OrderBy(item => item.BundleFamilyId, StringComparer.Ordinal)
+                .ThenBy(item => item.Head)
+                .Select(ToBackupRuntimeBundleHead)
+                .ToArray();
+
+            return new HubArtifactStoreBackupPackage(
+                ExportedAtUtc: DateTimeOffset.UtcNow,
+                Artifacts: artifacts,
+                RuntimeBundleArtifacts: runtimeBundleArtifacts,
+                RuntimeBundleHeads: runtimeBundleHeads,
+                DeadLetters: _deadLetters.ToArray(),
+                UpsertCount: Interlocked.Read(ref _upsertCount),
+                RuntimeIssueCount: Interlocked.Read(ref _runtimeIssueCount),
+                RuntimeIssueIdempotentCount: Interlocked.Read(ref _runtimeIssueIdempotentCount),
+                LastRuntimeIssueReplayAtUtc: _lastRuntimeIssueReplayAtUtc,
+                InstallCount: Interlocked.Read(ref _installCount),
+                ReviewCount: Interlocked.Read(ref _reviewCount));
+        }
+    }
+
+    public void RestoreBackup(HubArtifactStoreBackupPackage backup)
+    {
+        if (!string.Equals(backup.ContractFamily, "hub_state_backup_v1", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("Hub state backups must use contract family 'hub_state_backup_v1'.");
+        }
+
+        lock (_sync)
+        {
+            _artifacts.Clear();
+            foreach (var snapshot in backup.Artifacts)
+            {
+                _artifacts[snapshot.Id] = FromBackupArtifact(snapshot);
+            }
+
+            _runtimeBundleArtifacts.Clear();
+            foreach (var snapshot in backup.RuntimeBundleArtifacts)
+            {
+                _runtimeBundleArtifacts[snapshot.ArtifactId] = FromBackupRuntimeBundleArtifact(snapshot);
+            }
+
+            _runtimeBundleHeads.Clear();
+            foreach (var snapshot in backup.RuntimeBundleHeads)
+            {
+                var key = ComposeRuntimeBundleHeadKey(snapshot.BundleFamilyId, snapshot.Head);
+                _runtimeBundleHeads[key] = FromBackupRuntimeBundleHead(snapshot);
+            }
+
+            while (_deadLetters.TryDequeue(out _))
+            {
+            }
+            foreach (var deadLetter in backup.DeadLetters)
+            {
+                _deadLetters.Enqueue(deadLetter);
+            }
+            while (_deadLetters.Count > 200 && _deadLetters.TryDequeue(out _))
+            {
+            }
+
+            Interlocked.Exchange(ref _upsertCount, backup.UpsertCount);
+            Interlocked.Exchange(ref _runtimeIssueCount, backup.RuntimeIssueCount);
+            Interlocked.Exchange(ref _runtimeIssueIdempotentCount, backup.RuntimeIssueIdempotentCount);
+            _lastRuntimeIssueReplayAtUtc = backup.LastRuntimeIssueReplayAtUtc;
+            Interlocked.Exchange(ref _installCount, backup.InstallCount);
+            Interlocked.Exchange(ref _reviewCount, backup.ReviewCount);
+        }
+    }
+
     private IEnumerable<HubArtifactInternal> FilterArtifacts(string? query, HubArtifactKind? kind, HubArtifactState? state)
     {
         var normalized = NormalizeQuery(query);
@@ -593,6 +676,131 @@ public sealed class HubArtifactStore : IHubArtifactStore
             UpdatedAtUtc: internalState.UpdatedAtUtc,
             LifecycleChangedAtUtc: internalState.LifecycleChangedAtUtc);
     }
+
+    private static HubArtifactStoreArtifactSnapshot ToBackupArtifact(HubArtifactInternal internalState) =>
+        new(
+            Id: internalState.Id,
+            Name: internalState.Name,
+            Kind: internalState.Kind,
+            Version: internalState.Version,
+            State: internalState.State,
+            Owner: internalState.Owner,
+            Summary: internalState.Summary,
+            RuntimeFingerprint: internalState.RuntimeFingerprint,
+            StateReason: internalState.StateReason,
+            SupersededByArtifactId: internalState.SupersededByArtifactId,
+            CreatedAtUtc: internalState.CreatedAtUtc,
+            UpdatedAtUtc: internalState.UpdatedAtUtc,
+            LifecycleChangedAtUtc: internalState.LifecycleChangedAtUtc,
+            InstallCount: internalState.InstallCount,
+            ActiveRuntimeRefCount: internalState.ActiveRuntimeRefCount,
+            LastInstalledAtUtc: internalState.LastInstalledAtUtc,
+            ReviewScores: internalState.ReviewScores.ToArray());
+
+    private static HubArtifactStoreRuntimeBundleArtifactSnapshot ToBackupRuntimeBundleArtifact(RuntimeBundleArtifactInternal internalState) =>
+        new(
+            ArtifactId: internalState.ArtifactId,
+            BundleFamilyId: internalState.BundleFamilyId,
+            SessionId: internalState.SessionId,
+            SceneId: internalState.SceneId,
+            Head: internalState.Head,
+            SourceBundleVersion: internalState.SourceBundleVersion,
+            ProjectionFingerprint: internalState.ProjectionFingerprint,
+            ProjectionVersion: internalState.ProjectionVersion,
+            Ready: internalState.Ready,
+            OfflineCapable: internalState.OfflineCapable,
+            CollaborationMode: internalState.CollaborationMode,
+            InvalidationSignals: internalState.InvalidationSignals,
+            IncludedEventTypes: internalState.IncludedEventTypes,
+            SupportedExchangeFormats: internalState.SupportedExchangeFormats,
+            RequestedBy: internalState.RequestedBy,
+            IssuedAtUtc: internalState.IssuedAtUtc,
+            PreviousArtifactId: internalState.PreviousArtifactId);
+
+    private static HubArtifactStoreRuntimeBundleHeadSnapshot ToBackupRuntimeBundleHead(RuntimeBundleHeadInternal internalState) =>
+        new(
+            BundleFamilyId: internalState.BundleFamilyId,
+            SessionId: internalState.SessionId,
+            SceneId: internalState.SceneId,
+            Head: internalState.Head,
+            CurrentArtifactId: internalState.CurrentArtifactId,
+            CurrentVersion: internalState.CurrentVersion,
+            SourceBundleVersion: internalState.SourceBundleVersion,
+            ProjectionFingerprint: internalState.ProjectionFingerprint,
+            ProjectionVersion: internalState.ProjectionVersion,
+            Ready: internalState.Ready,
+            OfflineCapable: internalState.OfflineCapable,
+            CollaborationMode: internalState.CollaborationMode,
+            SupportedExchangeFormats: internalState.SupportedExchangeFormats,
+            IssuedAtUtc: internalState.IssuedAtUtc,
+            PreviousArtifactId: internalState.PreviousArtifactId);
+
+    private static HubArtifactInternal FromBackupArtifact(HubArtifactStoreArtifactSnapshot snapshot)
+    {
+        var artifact = new HubArtifactInternal
+        {
+            Id = snapshot.Id,
+            Name = snapshot.Name,
+            Kind = snapshot.Kind,
+            Version = snapshot.Version,
+            State = snapshot.State,
+            Owner = snapshot.Owner,
+            Summary = snapshot.Summary,
+            RuntimeFingerprint = snapshot.RuntimeFingerprint,
+            StateReason = snapshot.StateReason,
+            SupersededByArtifactId = snapshot.SupersededByArtifactId,
+            CreatedAtUtc = snapshot.CreatedAtUtc,
+            UpdatedAtUtc = snapshot.UpdatedAtUtc,
+            LifecycleChangedAtUtc = snapshot.LifecycleChangedAtUtc,
+            InstallCount = snapshot.InstallCount,
+            ActiveRuntimeRefCount = snapshot.ActiveRuntimeRefCount,
+            LastInstalledAtUtc = snapshot.LastInstalledAtUtc
+        };
+        artifact.ReviewScores.AddRange(snapshot.ReviewScores);
+        return artifact;
+    }
+
+    private static RuntimeBundleArtifactInternal FromBackupRuntimeBundleArtifact(HubArtifactStoreRuntimeBundleArtifactSnapshot snapshot) =>
+        new()
+        {
+            ArtifactId = snapshot.ArtifactId,
+            BundleFamilyId = snapshot.BundleFamilyId,
+            SessionId = snapshot.SessionId,
+            SceneId = snapshot.SceneId,
+            Head = snapshot.Head,
+            SourceBundleVersion = snapshot.SourceBundleVersion,
+            ProjectionFingerprint = snapshot.ProjectionFingerprint,
+            ProjectionVersion = snapshot.ProjectionVersion,
+            Ready = snapshot.Ready,
+            OfflineCapable = snapshot.OfflineCapable,
+            CollaborationMode = snapshot.CollaborationMode,
+            InvalidationSignals = snapshot.InvalidationSignals.ToArray(),
+            IncludedEventTypes = snapshot.IncludedEventTypes.ToArray(),
+            SupportedExchangeFormats = snapshot.SupportedExchangeFormats.ToArray(),
+            RequestedBy = snapshot.RequestedBy,
+            IssuedAtUtc = snapshot.IssuedAtUtc,
+            PreviousArtifactId = snapshot.PreviousArtifactId
+        };
+
+    private static RuntimeBundleHeadInternal FromBackupRuntimeBundleHead(HubArtifactStoreRuntimeBundleHeadSnapshot snapshot) =>
+        new()
+        {
+            BundleFamilyId = snapshot.BundleFamilyId,
+            SessionId = snapshot.SessionId,
+            SceneId = snapshot.SceneId,
+            Head = snapshot.Head,
+            CurrentArtifactId = snapshot.CurrentArtifactId,
+            CurrentVersion = snapshot.CurrentVersion,
+            SourceBundleVersion = snapshot.SourceBundleVersion,
+            ProjectionFingerprint = snapshot.ProjectionFingerprint,
+            ProjectionVersion = snapshot.ProjectionVersion,
+            Ready = snapshot.Ready,
+            OfflineCapable = snapshot.OfflineCapable,
+            CollaborationMode = snapshot.CollaborationMode,
+            SupportedExchangeFormats = snapshot.SupportedExchangeFormats.ToArray(),
+            IssuedAtUtc = snapshot.IssuedAtUtc,
+            PreviousArtifactId = snapshot.PreviousArtifactId
+        };
 
     private RuntimeBundleArtifactProjection ToRuntimeBundleArtifactProjection(RuntimeBundleArtifactInternal internalState) =>
         new(

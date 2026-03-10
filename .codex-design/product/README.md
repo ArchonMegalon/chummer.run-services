@@ -1,37 +1,85 @@
-# Project Chummer Design
+# Project Chummer
 
-This directory is the canonical human-readable source for Chummer's cross-repo design.
+Project Chummer is a multi-repo modernization of the legacy Chummer 5 application into a deterministic engine, workbench experience, play/mobile session shell, hosted orchestration plane, shared design system, artifact registry, and dedicated media execution service.
 
-## Front door
-- Start design work here before updating any code repo-local mirror.
-- Treat documents in this directory as the approval gate for cross-repo product, ownership, blocker, milestone, and contract changes.
-- After approval, Fleet mirrors only the affected subset into each code repo so workers and GitHub review stay design-aware without duplicating the full canon.
+## Product entry
 
-## Active repos
-- `chummer-core-engine`
-- `chummer-presentation`
-- `chummer.run-services`
-- `chummer-play`
-- `chummer-ui-kit`
-- `chummer-hub-registry`
-- `chummer-media-factory`
+Read in this order:
 
-## Current direction
-- stabilize the contract plane first
-- complete the play split cleanly
-- extract the shared UI kit
-- extract hub registry
-- materialize media-factory as the dedicated render and asset-lifecycle repo
-- carry the split wave through long-range repo completion in [LONG_RANGE_ROADMAP_SET.md](/docker/chummercomplete/chummer-design/products/chummer/LONG_RANGE_ROADMAP_SET.md)
+1. `VISION.md`
+2. `ARCHITECTURE.md`
+3. `OWNERSHIP_MATRIX.md`
+4. `PROGRAM_MILESTONES.yaml`
+5. `CONTRACT_SETS.yaml`
+6. `GROUP_BLOCKERS.md`
+7. `projects/*.md` for repo-specific scope
 
-## Architecture decisions
-- Accepted ADRs live in [adrs/README.md](/docker/chummercomplete/chummer-design/products/chummer/adrs/README.md).
-- Current canon covers contract-plane ownership, play split ownership, ui-kit split, and hub-registry split.
-- The proposed authoritative media-factory bundle lives in [products/chummer/media-factory/PARTS_INDEX.md](/docker/chummercomplete/chummer-design/products/chummer/media-factory/PARTS_INDEX.md).
+## Active Chummer repos
 
-## Sync workflow
-1. Update the canonical product docs in this repo.
-2. Approve the design change here before any code-repo mirror publish.
-3. Publish the affected files listed in `sync/sync-manifest.yaml`.
-4. Land the mirror in the destination repo under `.codex-design/product`, `.codex-design/repo`, or `.codex-design/review`.
-5. Use the repo-local mirror during implementation and review, and treat drift from canon as an audit failure.
+### `chummer-design`
+
+Lead-designer repo. Owns cross-repo canonical design truth.
+
+### `chummer-core-engine`
+
+Deterministic rules/runtime engine. Owns engine truth, explain canon, reducer truth, runtime bundles, and engine contracts.
+
+### `chummer-presentation`
+
+Workbench/browser/desktop product head. Owns builders, inspectors, compare tools, moderation/admin UX, and large-screen operator flows.
+
+### `chummer-play`
+
+Player and GM play-mode shell. Owns mobile/PWA/session UX, offline ledger, sync client, and play-safe live-session surfaces.
+
+### `chummer.run-services`
+
+Hosted orchestration plane. Owns identity, play API aggregation, relay, approvals, memory, Coach/Spider/Director orchestration, and service policy.
+
+### `chummer-ui-kit`
+
+Shared design system package. Owns tokens, themes, shell primitives, accessibility primitives, and Chummer-specific reusable UI components.
+
+### `chummer-hub-registry`
+
+Artifact catalog and publication system. Owns immutable artifacts, publication workflows, moderation state, installs, reviews, compatibility, and runtime-bundle head metadata.
+
+### `chummer-media-factory`
+
+Dedicated media execution plant. Owns render jobs, previews, manifests, asset lifecycle, and provider isolation for documents, portraits, and bounded video.
+
+## Reference-only repo
+
+### `chummer5a`
+
+Legacy/oracle repo. Used for migration, regression fixtures, and compatibility reference. It is not the vNext product lane.
+
+## Adjacent repos
+
+These inform the program but are not part of the main release train:
+
+* `fleet` — worker orchestration/control plane
+* `executive-assistant` — skill/runtime reference pattern for governed assistant orchestration
+
+## Current program priorities
+
+1. Make `chummer-design` trustworthy as the lead-designer repo.
+2. Finalize package/contract canon.
+3. Complete the play split with package-only dependency discipline.
+4. Expand `chummer-ui-kit` into the real shared UI boundary.
+5. Complete registry and media service extractions.
+6. Shrink `chummer.run-services` into orchestration-only ownership where appropriate.
+7. Purify `chummer-core-engine` into a true deterministic engine repo.
+8. Finish product surfaces and release hardening.
+
+## Non-goal
+
+The immediate goal is not to add endless new features while the architecture is still blurry.
+
+The immediate goal is:
+
+* clean ownership
+* package-based contracts
+* real split completion
+* durable design truth
+* repeatable release governance

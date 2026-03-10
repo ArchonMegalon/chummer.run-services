@@ -9,6 +9,7 @@ await GmOpsBoardVerification.RunAsync();
 await InteropExportVerification.RunAsync();
 await OfflineSyncVerification.RunAsync();
 await PipelineProjectionVerification.RunAsync();
+await StateStoreBackupVerification.RunAsync();
 CompatibilityVerification.Run();
 
 Console.WriteLine("run-services verification passed");

@@ -1,125 +1,198 @@
-groups:
-  chummer-vnext:
-    milestone_registry_version: 2
-    as_of_date: '2026-03-10'
-    milestone_coverage_complete: true
-    design_coverage_complete: true
-    coverage_notes:
-    - All active program milestones now include owner, completion percent, ETA date,
-      ETA confidence, and explicit blocking links.
-    - Open milestones remain in execution, but registry truth is complete for design
-      planning and audit.
-    remaining_milestones:
-    - id: P0
-      title: Contract Reset / Milestone 0 blockers
-      owner: chummer-design
-      status: open
-      completion_percent: 75
-      eta_target_date: '2026-03-24'
-      eta_confidence: medium
-      blockers:
-      - lockstep blocker publication must be mirrored into repo-local design paths
-      - contract reset exit criteria still need repo-level acceptance checks
-    - id: P1
-      title: Lockstep session shell readiness
-      owner: chummer-core-engine
-      status: open
-      completion_percent: 60
-      eta_target_date: '2026-03-31'
-      eta_confidence: medium
-      blockers:
-      - shared lockstep runtime blocker data is not yet first-class in fleet
-    - id: P2
-      title: Explain / provenance contract alignment
-      owner: chummer.run-services
-      status: open
-      completion_percent: 40
-      eta_target_date: '2026-04-07'
-      eta_confidence: low
-      blockers:
-      - explain/provenance contract families still need final package boundary sign-off
-    - id: P3
-      title: Asset review / generated artifact alignment
-      owner: chummer-media-factory
-      status: open
-      completion_percent: 30
-      eta_target_date: '2026-04-14'
-      eta_confidence: low
-      blockers:
-      - generated artifact ownership still coupled to run-services internals
-    - id: P4
-      title: Product backlog truthfulness
-      owner: chummer-design
-      status: open
-      completion_percent: 70
-      eta_target_date: '2026-03-21'
-      eta_confidence: high
-      blockers:
-      - mirror freshness checks need continuous publication in each code repo
-      - review-guidance templates are defined but still need repo-local mirror publication across all target repos
-    - id: P5
-      title: UI kit package split for shared design-system ownership
-      owner: chummer-ui-kit
-      status: open
-      completion_percent: 35
-      eta_target_date: '2026-04-21'
-      eta_confidence: low
-      blockers:
-      - package-only dependency enforcement is not yet active in all consumers
-    - id: P6
-      title: Hub registry and media seams isolated behind package-real boundaries
-      owner: chummer-hub-registry
-      status: open
-      completion_percent: 25
-      eta_target_date: '2026-04-28'
-      eta_confidence: low
-      blockers:
-      - hub-registry extraction contracts are not yet consumed end-to-end
-      - media seam ownership still shared with run-services
-    auditor_publication:
-      candidate_id: 35
-      finding_key: group.milestone_coverage_complete
-      title: Complete group milestone registry
-      detail: Finish group milestone mapping for chummer-vnext and tie tasks to group
-        phases.
-      severity: medium
-      published_at: '2026-03-09T12:56:33Z'
-      resolution_status: resolved
-      resolved_at: '2026-03-10'
-      resolution_note: Milestone registry coverage is complete; completion/ETA/owner/blocker
-        truth is published for all active milestones.
-    executable_queue:
-    - milestone_id: P4
-      worklist_id: WL-D006
-      objective: Finish milestone coverage modeling so ETA and completion truth are no longer partial.
-      status: done
-    - milestone_id: P4
-      worklist_id: WL-D007
-      objective: Mirror review-guidance templates into each code repo so review runs against repo-local canon.
-      status: blocked
-      backlog_ref: products/chummer/sync/REVIEW_TEMPLATE_MIRROR_BACKLOG.md
-    - milestone_id: P4
-      worklist_id: WL-D008
-      objective: Publish approved design mirror subsets into each code repo for worker execution and GitHub review against repo-local canon.
-      status: blocked
-      backlog_ref: products/chummer/sync/LOCAL_MIRROR_PUBLISH_BACKLOG.md
-    - milestone_id: P4
-      worklist_id: WL-D009
-      objective: Keep ownership matrix, contract canon, blockers, and milestone truth current throughout the split wave with dated maintenance updates.
-      status: in_progress
-      backlog_ref: products/chummer/sync/TRUTH_MAINTENANCE_BACKLOG.md
-    - milestone_id: P4
-      worklist_id: WL-D010
-      objective: Execute the media-factory review-template mirror unblock queue so review guidance reaches repo-local parity as soon as provisioning is available.
-      status: blocked
-      backlog_ref: products/chummer/sync/REVIEW_TEMPLATE_MIRROR_UNBLOCK_BACKLOG.md
-    - milestone_id: P0
-      worklist_id: WL-089
-      objective: Map Contract Reset blockers into explicit Hub acceptance backlog for package seams and extraction readiness checks.
-      status: queued
-      resolution_note: Tracks repo-local acceptance checks for contract-reset exit criteria across run-services, hub-registry, and media-factory seams.
-    - milestone_id: P1
-      worklist_id: WL-090
-      objective: Map relay/runtime alignment into explicit Hub lockstep backlog for session events and runtime bundle heads.
-      status: queued
-      resolution_note: Tracks lockstep verification checkpoints across canonical `session_events_vnext` and `runtime_dtos_vnext` consumption paths.
+product: chummer
+last_reviewed: 2026-03-10
+release_track: vnext-foundation
+
+program_phases:
+  - id: A
+    title: Design and contract canon
+    status: in_progress
+    goal: Make central design and package ownership trustworthy.
+    milestones:
+      - id: A0
+        title: chummer-design bootstrap complete
+        owners: [chummer-design]
+        status: open
+        exit:
+          - Active repo list matches the live repo graph.
+          - Media-factory is represented in ownership, milestones, blockers, sync, and project scope.
+          - Canonical files are substantive, not placeholders.
+          - Root-level orphan product docs are removed or relocated.
+      - id: A1
+        title: Engine contract canon
+        owners: [chummer-core-engine, chummer-design]
+        status: open
+        exit:
+          - Chummer.Engine.Contracts is the sole canonical engine/shared contract package.
+          - Engine runtime, explain, and reducer DTO families are owned once.
+      - id: A2
+        title: Play contract canon
+        owners: [chummer.run-services, chummer-play, chummer-design]
+        status: open
+        exit:
+          - Chummer.Play.Contracts has stable ownership and package naming.
+          - Play consumes package-only seams.
+          - No duplicated semantic session DTO families remain across play/run surfaces.
+      - id: A3
+        title: Run orchestration contract canon
+        owners: [chummer.run-services, chummer-design]
+        status: open
+        exit:
+          - Chummer.Run.Contracts owns hosted orchestration DTOs only.
+          - Media and registry execution contracts are no longer mixed into run orchestration families.
+
+  - id: B
+    title: Surface split completion
+    status: open
+    goal: Finish the play/workbench/UI-kit boundary.
+    milestones:
+      - id: B0
+        title: Play shell becomes real
+        owners: [chummer-play]
+        status: open
+        exit:
+          - Real local ledger and sync client exist.
+          - Player shell and GM shell reach first usable end-to-end flows.
+          - Play mirror coverage exists under .codex-design.
+      - id: B1
+        title: UI kit becomes the real shared boundary
+        owners: [chummer-ui-kit, chummer-presentation, chummer-play]
+        status: open
+        exit:
+          - Shared tokens, primitives, shell chrome, and state patterns live in Chummer.Ui.Kit.
+          - Presentation and play consume the package instead of duplicating shared UI.
+      - id: B2
+        title: Presentation purified to workbench/browser/desktop
+        owners: [chummer-presentation]
+        status: open
+        exit:
+          - No dedicated play/mobile hosts remain in presentation.
+          - Presentation design docs and implementation scopes match the split reality.
+
+  - id: C
+    title: Service extraction
+    status: open
+    goal: Isolate registry and media into dedicated repos and shrink run-services.
+    milestones:
+      - id: C0
+        title: Hub registry extraction
+        owners: [chummer-hub-registry, chummer.run-services]
+        status: open
+        exit:
+          - Artifact catalog, publication state, installs, reviews, and compatibility metadata live behind chummer-hub-registry.
+          - Run-services consumes registry contracts instead of owning registry persistence internals.
+      - id: C1
+        title: Media factory extraction
+        owners: [chummer-media-factory, chummer.run-services]
+        status: open
+        exit:
+          - Chummer.Media.Contracts is canonical.
+          - Media render execution leaves run-services.
+          - Media-factory has source, mirrors, milestones, and integration coverage.
+      - id: C2
+        title: Run-services shrink
+        owners: [chummer.run-services]
+        status: open
+        exit:
+          - Registry persistence and media render internals are no longer hosted here.
+          - Run-services reads as an orchestrator, not a hidden super-repo.
+
+  - id: D
+    title: Truth and session canon
+    status: open
+    goal: Make semantics authoritative and reusable.
+    milestones:
+      - id: D0
+        title: Explain canon complete
+        owners: [chummer-core-engine]
+        status: open
+        exit:
+          - Structured explain traces are authoritative and consumable across product heads.
+      - id: D1
+        title: Session semantic canon complete
+        owners: [chummer-core-engine, chummer.run-services, chummer-play]
+        status: open
+        exit:
+          - Semantic session mutation DTOs have one canonical owner.
+          - Transport wrappers do not invent second semantic event families.
+      - id: D2
+        title: Runtime bundle canon complete
+        owners: [chummer-core-engine, chummer.run-services, chummer-play]
+        status: open
+        exit:
+          - Runtime bundle semantics, refresh/rebind flows, and provenance are coherent across engine, services, and clients.
+
+  - id: E
+    title: Product completion
+    status: open
+    goal: Finish the user-facing product once the seams are real.
+    milestones:
+      - id: E0
+        title: Workbench complete
+        owners: [chummer-presentation]
+        status: open
+        exit:
+          - Builder, compare, explain, publish, moderation, and admin workflows are complete enough for release.
+      - id: E1
+        title: Play complete
+        owners: [chummer-play]
+        status: open
+        exit:
+          - Player and GM play shells are complete across supported platforms.
+      - id: E2
+        title: Hub complete
+        owners: [chummer-hub-registry, chummer.run-services, chummer-presentation]
+        status: open
+        exit:
+          - Publication, installs, reviews, discovery, and compatibility are coherent end-to-end.
+      - id: E3
+        title: Assistant plane complete
+        owners: [chummer.run-services]
+        status: open
+        exit:
+          - Coach, Spider, and Director are governed, grounded, and reviewable.
+      - id: E4
+        title: Media plane complete
+        owners: [chummer-media-factory, chummer.run-services]
+        status: open
+        exit:
+          - Documents, portraits, and bounded video are stable service capabilities.
+
+  - id: F
+    title: Hardening and release
+    status: open
+    goal: Reach release-quality operational and user-facing confidence.
+    milestones:
+      - id: F0
+        title: Accessibility, localization, performance
+        owners: [chummer-presentation, chummer-play, chummer-ui-kit]
+        status: open
+        exit:
+          - Accessibility and localization are first-class.
+          - Performance targets are documented and met.
+      - id: F1
+        title: Observability, DR, replay safety
+        owners: [chummer-core-engine, chummer.run-services, chummer-hub-registry, chummer-media-factory]
+        status: open
+        exit:
+          - Operational runbooks, restore drills, and replay safety are verified.
+      - id: F2
+        title: Legacy migration certification
+        owners: [chummer-core-engine, chummer5a]
+        status: open
+        exit:
+          - Legacy import/export and regression corpus are certified.
+      - id: F3
+        title: Release complete
+        owners: [chummer-design]
+        status: open
+        exit:
+          - All prior phase exits are met.
+          - No open red blockers remain.
+          - The product vision is complete enough for release.
+
+current_release_blockers:
+  - A0
+  - A1
+  - A2
+  - C1
+  - D1

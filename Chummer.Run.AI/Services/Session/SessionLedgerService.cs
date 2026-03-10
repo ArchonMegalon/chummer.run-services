@@ -10,6 +10,8 @@ public interface ISessionLedgerService
     Task<SessionRelayMergeResponse> MergeEventsAsync(IReadOnlyList<SessionEventEnvelope> events, CancellationToken cancellationToken = default);
     SessionEventProjectionDto GetProjection(string sessionId, string sceneId);
     IReadOnlyList<SessionEventEnvelope> GetEvents(string sessionId, string sceneId);
+    Chummer.Run.Contracts.Relay.SessionLedgerBackupPackage ExportBackup();
+    void RestoreBackup(Chummer.Run.Contracts.Relay.SessionLedgerBackupPackage backup);
     PipelineProjection GetRelayPipelineProjection();
 }
 
@@ -176,6 +178,93 @@ public sealed class SessionLedgerService : ISessionLedgerService
                 Recent: _deadLetters.Take(25).ToArray()));
     }
 
+    public Chummer.Run.Contracts.Relay.SessionLedgerBackupPackage ExportBackup()
+    {
+        var scenes = _states
+            .OrderBy(item => item.Key, StringComparer.Ordinal)
+            .Select(item =>
+            {
+                var split = item.Key.Split("::", 2, StringSplitOptions.None);
+                var sessionId = split.Length > 0 ? split[0] : string.Empty;
+                var sceneId = split.Length > 1 ? split[1] : string.Empty;
+                lock (item.Value)
+                {
+                    return new Chummer.Run.Contracts.Relay.SessionLedgerSceneBackup(
+                        SessionId: sessionId,
+                        SceneId: sceneId,
+                        Events: item.Value.Events.Select(ToRunEvent).ToArray());
+                }
+            })
+            .ToArray();
+
+        return new Chummer.Run.Contracts.Relay.SessionLedgerBackupPackage(
+            ExportedAtUtc: DateTimeOffset.UtcNow,
+            Scenes: scenes,
+            DeadLetters: _deadLetters.ToArray(),
+            ProcessedEvents: Interlocked.Read(ref _processedEvents),
+            AcceptedEvents: Interlocked.Read(ref _acceptedEvents),
+            DuplicateEvents: Interlocked.Read(ref _duplicateEvents),
+            IgnoredEvents: Interlocked.Read(ref _ignoredEvents),
+            IdempotencyReplayCount: Interlocked.Read(ref _idempotencyReplayCount),
+            LastReplayAtUtc: _lastReplayAtUtc);
+    }
+
+    public void RestoreBackup(Chummer.Run.Contracts.Relay.SessionLedgerBackupPackage backup)
+    {
+        if (!string.Equals(backup.ContractFamily, "session_state_backup_v1", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("Session ledger backups must use contract family 'session_state_backup_v1'.");
+        }
+
+        _states.Clear();
+        foreach (var scene in backup.Scenes)
+        {
+            if (string.IsNullOrWhiteSpace(scene.SessionId) || string.IsNullOrWhiteSpace(scene.SceneId))
+            {
+                continue;
+            }
+
+            var key = ComposeKey(scene.SessionId.Trim(), scene.SceneId.Trim());
+            var normalizedEvents = scene.Events
+                .Where(item =>
+                    string.Equals(item.SessionId, scene.SessionId, StringComparison.Ordinal)
+                    && string.Equals(item.SceneId, scene.SceneId, StringComparison.Ordinal)
+                    && !string.IsNullOrWhiteSpace(item.EventId))
+                .OrderBy(item => item.AtUtc)
+                .ThenBy(item => item.EventId, StringComparer.Ordinal)
+                .ToList();
+            var deduped = new List<SessionEventEnvelope>(normalizedEvents.Count);
+            var seenIds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var item in normalizedEvents)
+            {
+                if (seenIds.Add(item.EventId))
+                {
+                    deduped.Add(ToPlayEvent(item));
+                }
+            }
+
+            _states[key] = new SceneState { Events = deduped };
+        }
+
+        while (_deadLetters.TryDequeue(out _))
+        {
+        }
+        foreach (var deadLetter in backup.DeadLetters)
+        {
+            _deadLetters.Enqueue(deadLetter);
+        }
+        while (_deadLetters.Count > 200 && _deadLetters.TryDequeue(out _))
+        {
+        }
+
+        Interlocked.Exchange(ref _processedEvents, backup.ProcessedEvents);
+        Interlocked.Exchange(ref _acceptedEvents, backup.AcceptedEvents);
+        Interlocked.Exchange(ref _duplicateEvents, backup.DuplicateEvents);
+        Interlocked.Exchange(ref _ignoredEvents, backup.IgnoredEvents);
+        Interlocked.Exchange(ref _idempotencyReplayCount, backup.IdempotencyReplayCount);
+        _lastReplayAtUtc = backup.LastReplayAtUtc;
+    }
+
     private static string ComposeKey(string sessionId, string sceneId) =>
         $"{sessionId}::{sceneId}";
 
@@ -257,4 +346,28 @@ public sealed class SessionLedgerService : ISessionLedgerService
     }
 
     private static int ToInt(long value) => value > int.MaxValue ? int.MaxValue : (int)value;
+
+    private static Chummer.Run.Contracts.Relay.SessionEventEnvelope ToRunEvent(SessionEventEnvelope source) =>
+        new(
+            SessionId: source.SessionId,
+            SceneId: source.SceneId,
+            EventType: source.EventType,
+            Payload: source.Payload,
+            AtUtc: source.AtUtc,
+            EventId: source.EventId,
+            SceneRevision: source.SceneRevision,
+            IdempotencyKey: source.IdempotencyKey,
+            ContractFamily: source.ContractFamily);
+
+    private static SessionEventEnvelope ToPlayEvent(Chummer.Run.Contracts.Relay.SessionEventEnvelope source) =>
+        new(
+            SessionId: source.SessionId,
+            SceneId: source.SceneId,
+            EventType: source.EventType,
+            Payload: source.Payload,
+            AtUtc: source.AtUtc,
+            EventId: source.EventId,
+            SceneRevision: source.SceneRevision,
+            IdempotencyKey: source.IdempotencyKey,
+            ContractFamily: source.ContractFamily);
 }
