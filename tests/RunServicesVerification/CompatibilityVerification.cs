@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.IO;
 using MediaAssetApprovalState = Chummer.Media.Contracts.AssetApprovalState;
 using MediaAssetLifecyclePolicy = Chummer.Media.Contracts.AssetLifecyclePolicy;
 using MediaMediaRenderJobState = Chummer.Media.Contracts.MediaRenderJobState;
@@ -22,6 +23,8 @@ namespace RunServicesVerification;
 
 internal static class CompatibilityVerification
 {
+    private static readonly string RepoRoot = ResolveRepoRoot();
+
     public static void Run()
     {
         VerifyRelayCompatibilityDefaults();
@@ -29,6 +32,7 @@ internal static class CompatibilityVerification
         VerifyLegacyAiCompatibilityShapes();
         VerifyMediaCompatibilityShapes();
         VerifyRegistryCompatibilityShapes();
+        VerifyLegacyInteropBoundary();
     }
 
     private static void VerifyRelayCompatibilityDefaults()
@@ -141,6 +145,108 @@ internal static class CompatibilityVerification
         AssertEquivalentShape(typeof(RegistryHubInstallEvent), typeof(RunAiContracts.HubInstallEvent));
         AssertEquivalentShape(typeof(RegistryHubReviewRequest), typeof(RunAiContracts.HubReviewRequest));
         AssertEquivalentShape(typeof(RegistryHubReviewResponse), typeof(RunAiContracts.HubReviewResponse));
+    }
+
+    private static void VerifyLegacyInteropBoundary()
+    {
+        var manifestPath = Path.Combine(RepoRoot, "docs", "legacy-interop-boundary.manifest");
+        VerificationAssert.True(File.Exists(manifestPath), "Legacy interop boundary manifest must exist.");
+
+        var values = File.ReadAllLines(manifestPath)
+            .Where(static line => !string.IsNullOrWhiteSpace(line) && !line.TrimStart().StartsWith('#'))
+            .Select(static line => line.Split('=', 2))
+            .ToDictionary(
+                static parts => parts[0].Trim(),
+                static parts => parts.Length > 1 ? parts[1].Trim() : string.Empty,
+                StringComparer.Ordinal);
+
+        if (!values.TryGetValue("ACTIVE_HOSTED_PROJECTS", out var hostedProjects))
+        {
+            throw new InvalidOperationException("Boundary manifest must declare ACTIVE_HOSTED_PROJECTS.");
+        }
+
+        if (!values.TryGetValue("LEGACY_INTEROP_ROOTS", out var legacyRoots))
+        {
+            throw new InvalidOperationException("Boundary manifest must declare LEGACY_INTEROP_ROOTS.");
+        }
+
+        var expectedHostedProjects = SplitManifestList(hostedProjects);
+        var legacyInteropRoots = SplitManifestList(legacyRoots);
+
+        var solutionPath = Path.Combine(RepoRoot, "Chummer.Run.sln");
+        var solutionText = File.ReadAllText(solutionPath);
+        var solutionProjectPaths = solutionText
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(static line => line.StartsWith("Project(", StringComparison.Ordinal) && line.Contains(".csproj", StringComparison.Ordinal))
+            .Select(static line => line.Split('"'))
+            .Where(static parts => parts.Length >= 6)
+            .Select(static parts => parts[5].Replace('/', '\\'))
+            .ToArray();
+
+        foreach (var projectName in expectedHostedProjects)
+        {
+            VerificationAssert.True(solutionText.Contains($" = \"{projectName}\", ", StringComparison.Ordinal), $"Hosted solution must include '{projectName}'.");
+        }
+
+        foreach (var legacyRoot in legacyInteropRoots)
+        {
+            var normalizedRoot = legacyRoot.Replace('/', '\\');
+            VerificationAssert.True(Directory.Exists(Path.Combine(RepoRoot, legacyRoot)), $"Legacy/interoperability root '{legacyRoot}' must exist.");
+            VerificationAssert.True(
+                !solutionProjectPaths.Any(projectPath => projectPath.StartsWith(normalizedRoot + "\\", StringComparison.Ordinal)),
+                $"Hosted solution must not include legacy/interoperability root '{legacyRoot}'.");
+        }
+
+        var buildScriptPath = Path.Combine(RepoRoot, "scripts", "ai", "build_r1_cleanroom.sh");
+        var buildScript = File.ReadAllText(buildScriptPath);
+
+        foreach (var projectName in expectedHostedProjects)
+        {
+            VerificationAssert.True(
+                buildScript.Contains($"dotnet build {projectName}/{projectName}.csproj --nologo", StringComparison.Ordinal),
+                $"Clean-room build script must build hosted project '{projectName}'.");
+        }
+
+        foreach (var legacyRoot in legacyInteropRoots)
+        {
+            var legacyBuildPrefix = $"dotnet build {legacyRoot}/";
+            VerificationAssert.True(
+                !buildScript.Contains(legacyBuildPrefix, StringComparison.Ordinal),
+                $"Clean-room build script must not target legacy/interoperability root '{legacyRoot}'.");
+        }
+    }
+
+    private static string[] SplitManifestList(string value)
+    {
+        return value
+            .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .OrderBy(static entry => entry, StringComparer.Ordinal)
+            .ToArray();
+    }
+
+    private static string ResolveRepoRoot()
+    {
+        var candidates = new[]
+        {
+            Directory.GetCurrentDirectory(),
+            AppContext.BaseDirectory
+        };
+
+        foreach (var seed in candidates)
+        {
+            var directory = new DirectoryInfo(seed);
+            while (directory is not null)
+            {
+                if (File.Exists(Path.Combine(directory.FullName, "Chummer.Run.sln")))
+                {
+                    return directory.FullName;
+                }
+
+                directory = directory.Parent;
+            }
+        }
+
+        throw new InvalidOperationException("Unable to locate repository root containing Chummer.Run.sln.");
     }
 
     private static void AssertEquivalentShape(Type canonicalType, Type compatibilityType)
