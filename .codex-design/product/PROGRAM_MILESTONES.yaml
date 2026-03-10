@@ -85,46 +85,14 @@ groups:
       severity: medium
       published_at: '2026-03-09T12:56:33Z'
     project_publication_mappings:
-    - candidate_id: 4333
-      finding_key: project.uncovered_scope
+    - candidate_id: 2367
+      finding_key: project.queue_exhausted_with_uncovered_scope
       scope: project:hub
-      title: Materialize uncovered scope for `Chummer.Play.Contracts` and `/api/play/*` seams.
-      status: resolved
-      mapped_worklist_id: WL-086
-      resolved_on: '2026-03-09'
-      resolution_note: Hosted play package/API seam shipped via dedicated `Chummer.Play.Contracts` and public `/api/play/*` endpoints; queue overlay prompt retired.
-    - candidate_id: 25
-      finding_key: project.uncovered_scope
-      scope: project:hub
-      title: Materialize uncovered scope for Contract reset and relay/runtime alignment milestone representation.
+      title: Queue uncovered scope for Contract reset and relay/runtime alignment milestone representation.
       status: resolved
       mapped_worklist_id: WL-089, WL-090
       resolved_on: '2026-03-10'
-      resolution_note: Contract reset and relay/runtime alignment are now materialized as explicit Hub milestone work via WL-089 (C0/P0 acceptance blockers) and WL-090 (C0/P1 relay/runtime lockstep alignment), so the queue overlay prompt is retired.
-    - candidate_id: 4334
-      finding_key: project.uncovered_scope
-      scope: project:hub
-      title: Materialize uncovered scope for the `chummer-hub-registry` repo/package boundary.
-      status: resolved
-      mapped_worklist_id: WL-094
-      resolved_on: '2026-03-10'
-      resolution_note: Hub-registry uncovered scope is anchored to executable backlog via WL-085 with reconciliation tracked in WL-094; queue overlay prompt retired.
-    - candidate_id: 8667
-      finding_key: project.uncovered_scope
-      scope: project:hub
-      title: Materialize uncovered scope for the `chummer-media-factory` render-only asset/job split boundary.
-      status: resolved
-      mapped_worklist_id: WL-088, WL-098
-      resolved_on: '2026-03-10'
-      resolution_note: Media extraction boundary is materially split (WL-088) and auditor overlay reconciliation is now explicitly tracked as executable backlog work via WL-098.
-    - candidate_id: 21817
-      finding_key: project.uncovered_scope
-      scope: project:hub
-      title: Materialize uncovered scope for missing `Chummer.Media.Contracts` package seam.
-      status: resolved
-      mapped_worklist_id: WL-095, WL-098
-      resolved_on: '2026-03-10'
-      resolution_note: `Chummer.Media.Contracts` is now a standalone package boundary (WL-095) and queue/milestone publication reconciliation is tracked in WL-098.
+      resolution_note: Existing Hub backlog already materializes this scope via WL-089 (C0/P0 contract-reset acceptance blockers) and WL-090 (C0/P1 relay/runtime lockstep alignment); stale queue overlay prompt retired.
     executable_queue:
     - milestone_id: P4
       worklist_id: WL-D007
