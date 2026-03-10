@@ -55,6 +55,25 @@ public sealed record PublicationEvent(
     string Details,
     DateTimeOffset AtUtc);
 
+public sealed record PublicationApprovalAuditEntry(
+    string AuditEntryId,
+    string SourceEventId,
+    string Stage,
+    string Outcome,
+    string Actor,
+    bool ApprovalBacked,
+    string Summary,
+    DateTimeOffset RecordedAtUtc);
+
+public sealed record PublicationModerationTimelineProjection(
+    string CurrentStage,
+    string PendingDecision,
+    string ProjectionReason,
+    DateTimeOffset LastDecisionAtUtc,
+    DateTimeOffset ProjectedDecisionAtUtc,
+    bool ApprovalBacked,
+    bool OperatorAttentionRequired);
+
 public sealed record PublicationRecordResponse(
     string PublicationId,
     string ArtifactId,
@@ -70,4 +89,6 @@ public sealed record PublicationRecordResponse(
     DateTimeOffset UpdatedAtUtc,
     int Version,
     string ConcurrencyToken,
-    IReadOnlyList<PublicationEvent> Events);
+    IReadOnlyList<PublicationEvent> Events,
+    IReadOnlyList<PublicationApprovalAuditEntry> ApprovalAuditTrail,
+    PublicationModerationTimelineProjection ModerationTimeline);

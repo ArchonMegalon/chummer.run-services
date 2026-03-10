@@ -19,6 +19,9 @@ internal static class PublicationVerification
         VerificationAssert.Equal(PublicationState.PendingReview, created.State, "New publications should start pending review.");
         VerificationAssert.True(!string.IsNullOrWhiteSpace(created.ConcurrencyToken), "New publications should expose a concurrency token.");
         VerificationAssert.Equal(1, workflow.List(PublicationState.PendingReview).Count, "List should filter by publication state.");
+        VerificationAssert.True(created.ApprovalAuditTrail.Count == 1, "Submissions should initialize an approval audit trail.");
+        VerificationAssert.Equal("review", created.ModerationTimeline.PendingDecision, "Pending review publications should project the next review decision.");
+        VerificationAssert.True(created.ModerationTimeline.OperatorAttentionRequired, "Pending review publications should require operator attention.");
 
         var staleReview = workflow.Review(
             created.PublicationId,
@@ -32,6 +35,10 @@ internal static class PublicationVerification
             created.ConcurrencyToken);
         VerificationAssert.Equal(PublicationMutationStatus.Success, approved.Status, "Review should succeed with the current token.");
         VerificationAssert.Equal(PublicationState.Approved, approved.Publication!.State, "Review should transition the publication to approved.");
+        VerificationAssert.Equal("publish", approved.Publication.ModerationTimeline.PendingDecision, "Approved publications should project publication as the next decision.");
+        VerificationAssert.True(
+            approved.Publication.ApprovalAuditTrail.Any(entry => entry.Stage == "approval-review" && entry.Outcome == "approved" && entry.ApprovalBacked),
+            "Approved publications should retain approval-backed review receipts.");
 
         var publishConflict = workflow.Publish(
             created.PublicationId,
@@ -71,6 +78,8 @@ internal static class PublicationVerification
         VerificationAssert.Equal(PublicationState.Superseded, superseded.Publication!.State, "Moderation should allow supersede with replacement metadata.");
         VerificationAssert.Equal("runtime-bundle:beta", superseded.Publication.SupersededByArtifactId!, "Superseded publications should carry replacement artifact ids.");
         VerificationAssert.Equal(6, superseded.Publication.Events.Count, "Publication history should remain append-only.");
+        VerificationAssert.Equal(6, superseded.Publication.ApprovalAuditTrail.Count, "Approval audit trail should stay append-only with lifecycle history.");
+        VerificationAssert.Equal("retention-audit", superseded.Publication.ModerationTimeline.PendingDecision, "Superseded publications should project retention audit follow-up.");
 
         var postPublishReview = workflow.Review(
             created.PublicationId,

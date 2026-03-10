@@ -104,6 +104,8 @@ async Task VerifyPublicationWorkflowAsync()
         Assert(created.State == PublicationState.PendingReview, "publication should begin in pending review");
         Assert(created.Version == 1, "new publications should start at version 1");
         Assert(!string.IsNullOrWhiteSpace(created.ConcurrencyToken), "new publications should expose a concurrency token");
+        Assert(created.ApprovalAuditTrail.Count == 1, "new publications should expose a seeded approval audit trail");
+        Assert(created.ModerationTimeline.PendingDecision == "review", "pending review publications should project review as the next decision");
 
         var staleReview = workflow.Review(created.PublicationId, new PublicationReviewRequest(
             Reviewer: "moderator.demo",
@@ -118,6 +120,8 @@ async Task VerifyPublicationWorkflowAsync()
         Assert(reviewed.Status == PublicationMutationStatus.Success, "review should succeed with a current concurrency token");
         Assert(reviewed.Publication?.State == PublicationState.Approved, "review should approve publication");
         Assert(reviewed.Publication?.Version == 2, "review should advance the publication version");
+        Assert(reviewed.Publication?.ApprovalAuditTrail.Any(entry => entry.Stage == "approval-review" && entry.Outcome == "approved" && entry.ApprovalBacked) == true, "review should append an approval-backed audit receipt");
+        Assert(reviewed.Publication?.ModerationTimeline.PendingDecision == "publish", "approved publications should project publish as the next decision");
 
         var publishConflict = workflow.Publish(created.PublicationId, new PublicationPublishRequest(
             PublishedBy: "publisher.demo",
@@ -162,6 +166,8 @@ async Task VerifyPublicationWorkflowAsync()
         Assert(superseded.Publication?.State == PublicationState.Superseded, "moderation should supersede deprecated item");
         Assert(superseded.Publication?.SupersededByArtifactId == $"{created.ArtifactId}_v2", "superseded publications should carry replacement artifact id");
         Assert(superseded.Publication!.Events.Count == 6, "publication should keep append-only lifecycle events");
+        Assert(superseded.Publication.ApprovalAuditTrail.Count == 6, "publication should keep append-only approval audit receipts");
+        Assert(superseded.Publication.ModerationTimeline.PendingDecision == "retention-audit", "superseded publications should project retention audit follow-up");
 
         var postPublishReview = workflow.Review(created.PublicationId, new PublicationReviewRequest(
             Reviewer: "moderator.demo",

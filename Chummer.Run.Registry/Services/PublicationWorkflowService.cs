@@ -328,7 +328,95 @@ public sealed class PublicationWorkflowService : IPublicationWorkflowService
             UpdatedAtUtc: row.UpdatedAtUtc,
             Version: row.Version,
             ConcurrencyToken: BuildConcurrencyToken(row),
-            Events: row.Events.OrderBy(evt => evt.AtUtc).ThenBy(evt => evt.EventId, StringComparer.Ordinal).ToArray());
+            Events: GetOrderedEvents(row),
+            ApprovalAuditTrail: BuildApprovalAuditTrail(row),
+            ModerationTimeline: BuildModerationTimeline(row));
+
+    private static IReadOnlyList<PublicationEvent> GetOrderedEvents(PublicationStateRow row) =>
+        row.Events.OrderBy(evt => evt.AtUtc).ThenBy(evt => evt.EventId, StringComparer.Ordinal).ToArray();
+
+    private static IReadOnlyList<PublicationApprovalAuditEntry> BuildApprovalAuditTrail(PublicationStateRow row)
+    {
+        var events = GetOrderedEvents(row);
+        var audit = new List<PublicationApprovalAuditEntry>(events.Count);
+
+        foreach (var evt in events)
+        {
+            audit.Add(new PublicationApprovalAuditEntry(
+                AuditEntryId: $"audit_{evt.EventId}",
+                SourceEventId: evt.EventId,
+                Stage: MapStage(evt.EventType),
+                Outcome: MapOutcome(evt.EventType, evt.Details),
+                Actor: evt.Actor,
+                ApprovalBacked: IsApprovalBacked(evt.EventType),
+                Summary: evt.Details,
+                RecordedAtUtc: evt.AtUtc));
+        }
+
+        return audit;
+    }
+
+    private static PublicationModerationTimelineProjection BuildModerationTimeline(PublicationStateRow row)
+    {
+        var events = GetOrderedEvents(row);
+        var latestDecision = events.LastOrDefault() ?? new PublicationEvent(
+            EventId: "evt_missing",
+            PublicationId: row.PublicationId,
+            EventType: PublicationEventType.Submitted,
+            Actor: row.SubmittedBy,
+            Details: "Submission received.",
+            AtUtc: row.CreatedAtUtc);
+
+        var (pendingDecision, reason, offset, approvalBacked, operatorAttentionRequired) = row.State switch
+        {
+            PublicationState.PendingReview => ("review", "Awaiting reviewer approval decision.", TimeSpan.FromHours(24), true, true),
+            PublicationState.Approved => ("publish", "Approved artifacts should move to publication or moderation.", TimeSpan.FromHours(4), true, true),
+            PublicationState.Rejected => ("resubmission", "Rejected artifacts remain parked until the author resubmits.", TimeSpan.FromDays(14), true, false),
+            PublicationState.Published => ("moderation-watch", "Published artifacts remain visible unless moderated or superseded.", TimeSpan.FromDays(30), false, false),
+            PublicationState.Delisted => ("deprecation-review", "Delisted artifacts usually receive follow-up disposition review.", TimeSpan.FromDays(7), true, true),
+            PublicationState.Deprecated => ("supersede-review", "Deprecated artifacts should resolve to a successor or final retention note.", TimeSpan.FromDays(14), true, true),
+            PublicationState.Superseded => ("retention-audit", "Superseded artifacts stay retained for install and audit history.", TimeSpan.FromDays(30), true, false),
+            _ => ("submission-review", "Draft submissions should enter review.", TimeSpan.FromHours(24), false, true)
+        };
+
+        return new PublicationModerationTimelineProjection(
+            CurrentStage: row.State.ToString().ToLowerInvariant(),
+            PendingDecision: pendingDecision,
+            ProjectionReason: reason,
+            LastDecisionAtUtc: latestDecision.AtUtc,
+            ProjectedDecisionAtUtc: latestDecision.AtUtc.Add(offset),
+            ApprovalBacked: approvalBacked,
+            OperatorAttentionRequired: operatorAttentionRequired);
+    }
+
+    private static string MapStage(PublicationEventType eventType) =>
+        eventType switch
+        {
+            PublicationEventType.Submitted => "submission",
+            PublicationEventType.Reviewed => "approval-review",
+            PublicationEventType.Published => "publication",
+            PublicationEventType.Delisted => "moderation-delist",
+            PublicationEventType.Deprecated => "moderation-deprecate",
+            PublicationEventType.Superseded => "moderation-supersede",
+            _ => "moderation-note"
+        };
+
+    private static string MapOutcome(PublicationEventType eventType, string details)
+    {
+        if (eventType == PublicationEventType.Reviewed)
+        {
+            return details.Contains("approved", StringComparison.OrdinalIgnoreCase) ? "approved" : "rejected";
+        }
+
+        return eventType.ToString().ToLowerInvariant();
+    }
+
+    private static bool IsApprovalBacked(PublicationEventType eventType) =>
+        eventType is PublicationEventType.Reviewed
+            or PublicationEventType.Published
+            or PublicationEventType.Delisted
+            or PublicationEventType.Deprecated
+            or PublicationEventType.Superseded;
 
     private static string BuildConcurrencyToken(PublicationStateRow row) =>
         $"\"pub:{row.PublicationId}:v{row.Version}\"";
