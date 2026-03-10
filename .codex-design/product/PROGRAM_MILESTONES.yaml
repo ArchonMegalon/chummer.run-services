@@ -133,6 +133,22 @@ groups:
       mapped_worklist_id: WL-085
       resolved_on: '2026-03-10'
       resolution_note: Hub-registry split scope is already carried by queued backlog item WL-085, with companion lockstep blockers WL-089/WL-090; stale queue overlay prompt retired.
+    - candidate_id: 53653
+      finding_key: project.queue_exhausted_with_uncovered_scope
+      scope: project:hub
+      title: Queue uncovered scope for `Chummer.Run.Contracts.Media` render-only vs orchestration DTO split.
+      status: resolved
+      mapped_worklist_id: WL-088, WL-095
+      resolved_on: '2026-03-10'
+      resolution_note: Media contract split scope is already implemented through WL-088 (render/job/asset lifecycle DTO extraction) and WL-095 (`Chummer.Media.Contracts` package boundary materialization); stale queue overlay prompt retired.
+    - candidate_id: 53654
+      finding_key: project.queue_exhausted_with_uncovered_scope
+      scope: project:hub
+      title: Queue uncovered scope for missing `Chummer.Media.Contracts` package seam.
+      status: resolved
+      mapped_worklist_id: WL-095
+      resolved_on: '2026-03-10'
+      resolution_note: `Chummer.Media.Contracts` package seam is already materialized through WL-095 (standalone media contracts project/package extraction); stale queue overlay prompt retired.
     executable_queue:
     - milestone_id: P3
       worklist_id: WL-092
