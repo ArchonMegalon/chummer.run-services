@@ -11,6 +11,11 @@ using MediaPortraitVariant = Chummer.Run.Contracts.Media.PortraitVariant;
 using RegistryHubInstallEvent = Chummer.Run.Contracts.Registry.HubInstallEvent;
 using RegistryHubReviewRequest = Chummer.Run.Contracts.Registry.HubReviewRequest;
 using RegistryHubReviewResponse = Chummer.Run.Contracts.Registry.HubReviewResponse;
+using RunDocsContracts = Chummer.Run.Contracts.Docs;
+using RunGatewayContracts = Chummer.Run.Contracts.Gateway;
+using RunMemoryContracts = Chummer.Run.Contracts.Memory;
+using RunRelayContracts = Chummer.Run.Contracts.Relay;
+using RunSpiderContracts = Chummer.Run.Contracts.Spider;
 using RunAiContracts = Chummer.Run.Contracts.AI;
 
 namespace RunServicesVerification;
@@ -20,7 +25,8 @@ internal static class CompatibilityVerification
     public static void Run()
     {
         VerifyRelayCompatibilityDefaults();
-        VerifyPlayCompatibilityShapes();
+        VerifyHostedCanonicalShapes();
+        VerifyLegacyAiCompatibilityShapes();
         VerifyMediaCompatibilityShapes();
         VerifyRegistryCompatibilityShapes();
     }
@@ -62,28 +68,53 @@ internal static class CompatibilityVerification
         VerificationAssert.Equal("session_events_vnext", delta.ContractFamily, "Legacy relay projections should preserve the canonical relay family.");
     }
 
-    private static void VerifyPlayCompatibilityShapes()
+    private static void VerifyHostedCanonicalShapes()
     {
-        AssertEquivalentShape(typeof(SubmitObservationRequest), typeof(RunAiContracts.SubmitObservationRequest));
-        AssertEquivalentShape(typeof(ProviderRouteRequest), typeof(RunAiContracts.ProviderRouteRequest));
-        AssertEquivalentShape(typeof(PromptTemplate), typeof(RunAiContracts.PromptTemplate));
-        AssertEquivalentShape(typeof(GatewayStatus), typeof(RunAiContracts.GatewayStatus));
-        AssertEquivalentShape(typeof(SessionEventEnvelope), typeof(RunAiContracts.SessionEventEnvelope));
-        AssertEquivalentShape(typeof(SessionRuntimeBundleDto), typeof(RunAiContracts.SessionRuntimeBundleDto));
-        AssertEquivalentShape(typeof(SessionMemoryDraftRequest), typeof(RunAiContracts.SessionMemoryDraftRequest));
-        AssertEquivalentShape(typeof(PersonaMemoryResult), typeof(RunAiContracts.PersonaMemoryResult));
-        AssertEquivalentShape(typeof(SpiderObservation), typeof(RunAiContracts.SpiderObservation));
-        AssertEquivalentShape(typeof(PolicyDecision), typeof(RunAiContracts.PolicyDecision));
-        AssertEquivalentShape(typeof(RuntimeDocQuery), typeof(RunAiContracts.RuntimeDocQuery));
+        AssertEquivalentShape(typeof(SubmitObservationRequest), typeof(RunGatewayContracts.SubmitObservationRequest));
+        AssertEquivalentShape(typeof(ProviderRouteRequest), typeof(RunGatewayContracts.ProviderRouteRequest));
+        AssertEquivalentShape(typeof(PromptTemplate), typeof(RunGatewayContracts.PromptTemplate));
+        AssertEquivalentShape(typeof(GatewayStatus), typeof(RunGatewayContracts.GatewayStatus));
+        AssertEquivalentShape(typeof(SessionEventEnvelope), typeof(RunRelayContracts.SessionEventEnvelope));
+        AssertEquivalentShape(typeof(SessionRuntimeBundleDto), typeof(RunRelayContracts.SessionRuntimeBundleDto));
+        AssertEquivalentShape(typeof(SessionMemoryDraftRequest), typeof(RunMemoryContracts.SessionMemoryDraftRequest));
+        AssertEquivalentShape(typeof(PersonaMemoryResult), typeof(RunMemoryContracts.PersonaMemoryResult));
+        AssertEquivalentShape(typeof(SpiderObservation), typeof(RunSpiderContracts.SpiderObservation));
+        AssertEquivalentShape(typeof(PolicyDecision), typeof(RunSpiderContracts.PolicyDecision));
+        AssertEquivalentShape(typeof(RuntimeDocQuery), typeof(RunDocsContracts.RuntimeDocQuery));
 
         VerificationAssert.True(
-            Enum.GetNames(typeof(AiProvider)).SequenceEqual(Enum.GetNames(typeof(RunAiContracts.AiProvider)), StringComparer.Ordinal),
+            Enum.GetNames(typeof(AiProvider)).SequenceEqual(Enum.GetNames(typeof(RunGatewayContracts.AiProvider)), StringComparer.Ordinal),
+            "Gateway provider enums should remain aligned.");
+        VerificationAssert.True(
+            Enum.GetNames(typeof(PromptGroundingKind)).SequenceEqual(Enum.GetNames(typeof(RunGatewayContracts.PromptGroundingKind)), StringComparer.Ordinal),
+            "Gateway grounding enums should remain aligned.");
+        VerificationAssert.True(
+            Enum.GetNames(typeof(InterruptionLevel)).SequenceEqual(Enum.GetNames(typeof(RunSpiderContracts.InterruptionLevel)), StringComparer.Ordinal),
+            "Spider interruption enums should remain aligned.");
+    }
+
+    private static void VerifyLegacyAiCompatibilityShapes()
+    {
+        AssertEquivalentShape(typeof(RunGatewayContracts.SubmitObservationRequest), typeof(RunAiContracts.SubmitObservationRequest));
+        AssertEquivalentShape(typeof(RunGatewayContracts.ProviderRouteRequest), typeof(RunAiContracts.ProviderRouteRequest));
+        AssertEquivalentShape(typeof(RunGatewayContracts.PromptTemplate), typeof(RunAiContracts.PromptTemplate));
+        AssertEquivalentShape(typeof(RunGatewayContracts.GatewayStatus), typeof(RunAiContracts.GatewayStatus));
+        AssertEquivalentShape(typeof(RunRelayContracts.SessionEventEnvelope), typeof(RunAiContracts.SessionEventEnvelope));
+        AssertEquivalentShape(typeof(RunRelayContracts.SessionRuntimeBundleDto), typeof(RunAiContracts.SessionRuntimeBundleDto));
+        AssertEquivalentShape(typeof(RunMemoryContracts.SessionMemoryDraftRequest), typeof(RunAiContracts.SessionMemoryDraftRequest));
+        AssertEquivalentShape(typeof(RunMemoryContracts.PersonaMemoryResult), typeof(RunAiContracts.PersonaMemoryResult));
+        AssertEquivalentShape(typeof(RunSpiderContracts.SpiderObservation), typeof(RunAiContracts.SpiderObservation));
+        AssertEquivalentShape(typeof(RunSpiderContracts.PolicyDecision), typeof(RunAiContracts.PolicyDecision));
+        AssertEquivalentShape(typeof(RunDocsContracts.RuntimeDocQuery), typeof(RunAiContracts.RuntimeDocQuery));
+
+        VerificationAssert.True(
+            Enum.GetNames(typeof(RunGatewayContracts.AiProvider)).SequenceEqual(Enum.GetNames(typeof(RunAiContracts.AiProvider)), StringComparer.Ordinal),
             "Gateway provider compatibility enums should remain aligned.");
         VerificationAssert.True(
-            Enum.GetNames(typeof(PromptGroundingKind)).SequenceEqual(Enum.GetNames(typeof(RunAiContracts.PromptGroundingKind)), StringComparer.Ordinal),
+            Enum.GetNames(typeof(RunGatewayContracts.PromptGroundingKind)).SequenceEqual(Enum.GetNames(typeof(RunAiContracts.PromptGroundingKind)), StringComparer.Ordinal),
             "Gateway grounding compatibility enums should remain aligned.");
         VerificationAssert.True(
-            Enum.GetNames(typeof(InterruptionLevel)).SequenceEqual(Enum.GetNames(typeof(RunAiContracts.InterruptionLevel)), StringComparer.Ordinal),
+            Enum.GetNames(typeof(RunSpiderContracts.InterruptionLevel)).SequenceEqual(Enum.GetNames(typeof(RunAiContracts.InterruptionLevel)), StringComparer.Ordinal),
             "Spider interruption compatibility enums should remain aligned.");
     }
 

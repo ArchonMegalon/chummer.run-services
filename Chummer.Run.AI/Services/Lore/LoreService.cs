@@ -1,5 +1,5 @@
 
-using EvidencePointer = Chummer.Run.Contracts.AI.EvidencePointer;
+using EvidencePointer = Chummer.Run.Contracts.Spider.EvidencePointer;
 using LoreChunk = Chummer.Run.Contracts.AI.LoreChunk;
 using LoreChunkMatch = Chummer.Run.Contracts.AI.LoreChunkMatch;
 using LoreIngestionRequest = Chummer.Run.Contracts.AI.LoreIngestionRequest;

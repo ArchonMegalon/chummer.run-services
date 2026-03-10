@@ -1,4 +1,6 @@
-namespace Chummer.Run.Contracts.AI;
+using Chummer.Run.Contracts.Gateway;
+
+namespace Chummer.Run.Contracts.Spider;
 
 public enum InterruptionLevel
 {

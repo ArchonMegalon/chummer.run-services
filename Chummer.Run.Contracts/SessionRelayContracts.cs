@@ -1,4 +1,4 @@
-namespace Chummer.Run.Contracts.AI;
+namespace Chummer.Run.Contracts.Relay;
 
 public sealed record SessionEventEnvelope(
     string SessionId,

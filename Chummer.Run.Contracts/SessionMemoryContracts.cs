@@ -1,4 +1,4 @@
-namespace Chummer.Run.Contracts.AI;
+namespace Chummer.Run.Contracts.Memory;
 
 public sealed record PersonaMemoryQuery(
     string SessionId,
