@@ -4,12 +4,13 @@
 `WL-148` extends that acceptance lane so hosted play package/API seam findings remain explicit extraction-readiness dependencies instead of resurfacing as uncovered Hub scope.
 `WL-149` extends the same acceptance lane so resurfaced `chummer-hub-registry` package-boundary findings stay tied to the completed registry extraction seam instead of reopening queue coverage.
 `WL-150` extends the same acceptance lane so resurfaced `chummer-media-factory` render-only boundary findings stay tied to the completed media extraction seam instead of reopening queue coverage.
+`WL-152` extends the same acceptance lane so resurfaced legacy desktop/tooling clutter findings stay tied to the hosted-topology boundary checks instead of reopening uncovered-scope or queue-exhausted Hub work.
 The explicit executable mapping for this acceptance lane lives in `.codex-design/product/PROGRAM_MILESTONES.yaml` under `repo_execution_tracks -> project: hub -> P0`.
 
 The acceptance checks for this repo are:
 
 1. Hosted topology stays narrow.
-This closes auditor finding `4367` (`project.hub_legacy_host_clutter_present`).
+This closes auditor findings `4367`, `21818`, and `53655` across `project.hub_legacy_host_clutter_present`, `project.uncovered_scope`, and `project.queue_exhausted_with_uncovered_scope`.
 `docs/legacy-interop-boundary.manifest`, `docs/LEGACY_INTEROP_BOUNDARY.md`, and `tests/RunServicesVerification/CompatibilityVerification.cs` keep legacy desktop/helper roots (`Chummer`, `Chummer.Api`, `ChummerDataViewer`, `ChummerHub`, `Plugins/ChummerHub.Client`, `TextblockConverter`, and `Translator`) outside `Chummer.Run.sln` and outside the active hosted boundary.
 
 2. Registry extraction readiness stays explicit.

@@ -152,52 +152,140 @@ internal static class HubExtractionReadinessVerification
         VerificationAssert.True(File.Exists(milestonePath), "Program milestones mirror must exist for Hub acceptance mapping.");
 
         var milestoneText = File.ReadAllText(milestonePath);
-        foreach (var requiredToken in new[]
-                 {
-                     "repo_execution_tracks:",
-                     "project: hub",
-                     "id: P0",
-                     "id: P1",
-                     "id: P3",
-                     "parent_milestone: C0",
-                     "play_api_vnext",
-                     "WL-089",
-                     "WL-148",
-                     "WL-149",
-                     "WL-150",
-                     "WL-151",
-                     "WL-085",
-                     "WL-090",
-                     "WL-092",
-                     "WL-088",
-                     "WL-095",
-                     "WL-098",
-                     "WL-102",
-                     "WL-104",
-                     "WL-111",
-                     "WL-125",
-                     "WL-137",
-                     "WL-140",
-                     "2369",
-                     "WL-121",
-                     "WL-131",
-                     "4333",
-                     "4338",
-                     "4334",
-                     "4339",
-                     "4367",
-                     "8667",
-                     "21817",
-                     "53652",
-                     "53654",
-                     "8697",
-                     "21924"
-                 })
+        VerificationAssert.True(
+            milestoneText.Contains("repo_execution_tracks:", StringComparison.Ordinal),
+            "Program milestones must retain repo execution tracks.");
+        VerificationAssert.True(
+            milestoneText.Contains("- project: hub", StringComparison.Ordinal),
+            "Program milestones must retain the Hub execution track.");
+
+        var milestoneLines = File.ReadAllLines(milestonePath);
+        var p0Section = ExtractHubMilestoneTrack(milestoneLines, "P0");
+        var p1Section = ExtractHubMilestoneTrack(milestoneLines, "P1");
+        var p3Section = ExtractHubMilestoneTrack(milestoneLines, "P3");
+
+        AssertSectionContainsTokens(
+            p0Section,
+            "P0",
+            "parent_milestone: C0",
+            "play_api_vnext",
+            "WL-085",
+            "WL-089",
+            "WL-121",
+            "WL-131",
+            "WL-148",
+            "WL-149",
+            "WL-150",
+            "WL-151",
+            "WL-152",
+            "WL-088",
+            "WL-095",
+            "WL-098",
+            "WL-102",
+            "WL-104",
+            "WL-111",
+            "WL-125",
+            "WL-137",
+            "WL-140");
+        AssertSectionContainsCandidate(p0Section, "P0", 4333, "project.uncovered_scope");
+        AssertSectionContainsCandidate(p0Section, "P0", 4338, "project.queue_exhausted_with_uncovered_scope");
+        AssertSectionContainsCandidate(p0Section, "P0", 4334, "project.uncovered_scope");
+        AssertSectionContainsCandidate(p0Section, "P0", 4339, "project.queue_exhausted_with_uncovered_scope");
+        AssertSectionContainsCandidate(p0Section, "P0", 4367, "project.hub_legacy_host_clutter_present");
+        AssertSectionContainsCandidate(p0Section, "P0", 21818, "project.uncovered_scope");
+        AssertSectionContainsCandidate(p0Section, "P0", 53655, "project.queue_exhausted_with_uncovered_scope");
+        AssertSectionContainsCandidate(p0Section, "P0", 8667, "project.uncovered_scope");
+        AssertSectionContainsCandidate(p0Section, "P0", 21817, "project.uncovered_scope");
+        AssertSectionContainsCandidate(p0Section, "P0", 53652, "project.queue_exhausted_with_uncovered_scope");
+        AssertSectionContainsCandidate(p0Section, "P0", 53654, "project.queue_exhausted_with_uncovered_scope");
+        AssertSectionContainsCandidate(p0Section, "P0", 8697, "project.media_contracts_mix_render_and_narrative");
+        AssertSectionContainsCandidate(p0Section, "P0", 21924, "project.media_contracts_mix_render_and_narrative");
+
+        AssertSectionContainsTokens(
+            p1Section,
+            "P1",
+            "parent_milestone: C0",
+            "WL-090",
+            "WL-152");
+        AssertSectionContainsCandidate(p1Section, "P1", 2367, "project.queue_exhausted_with_uncovered_scope");
+
+        AssertSectionContainsTokens(
+            p3Section,
+            "P3",
+            "parent_milestone: C0",
+            "WL-092",
+            "2369");
+        AssertSectionContainsCandidate(p3Section, "P3", 2369, "project.queue_exhausted_with_uncovered_scope");
+    }
+
+    private static void AssertSectionContainsTokens(string sectionText, string trackId, params string[] requiredTokens)
+    {
+        foreach (var requiredToken in requiredTokens)
         {
             VerificationAssert.True(
-                milestoneText.Contains(requiredToken, StringComparison.Ordinal),
-                $"Program milestones must retain Hub acceptance mapping token '{requiredToken}'.");
+                sectionText.Contains(requiredToken, StringComparison.Ordinal),
+                $"Program milestones Hub track '{trackId}' must retain token '{requiredToken}'.");
         }
+    }
+
+    private static void AssertSectionContainsCandidate(string sectionText, string trackId, int candidateId, string findingKey)
+    {
+        VerificationAssert.True(
+            sectionText.Contains($"candidate_id: {candidateId}", StringComparison.Ordinal),
+            $"Program milestones Hub track '{trackId}' must map auditor candidate '{candidateId}'.");
+        VerificationAssert.True(
+            sectionText.Contains($"finding_key: {findingKey}", StringComparison.Ordinal),
+            $"Program milestones Hub track '{trackId}' must retain finding key '{findingKey}' for candidate '{candidateId}'.");
+    }
+
+    private static string ExtractHubMilestoneTrack(IReadOnlyList<string> lines, string trackId)
+    {
+        var hubProjectIndex = -1;
+        for (var index = 0; index < lines.Count; index++)
+        {
+            if (string.Equals(lines[index].Trim(), "- project: hub", StringComparison.Ordinal))
+            {
+                hubProjectIndex = index;
+                break;
+            }
+        }
+
+        VerificationAssert.True(hubProjectIndex >= 0, "Program milestones must define the Hub execution track.");
+
+        var startIndex = -1;
+        for (var index = hubProjectIndex + 1; index < lines.Count; index++)
+        {
+            if (lines[index].StartsWith("- project: ", StringComparison.Ordinal))
+            {
+                break;
+            }
+
+            if (string.Equals(lines[index].Trim(), $"- id: {trackId}", StringComparison.Ordinal))
+            {
+                startIndex = index;
+                break;
+            }
+        }
+
+        VerificationAssert.True(startIndex >= 0, $"Program milestones must define Hub track '{trackId}'.");
+
+        var sectionLines = new List<string>();
+        for (var index = startIndex; index < lines.Count; index++)
+        {
+            if (index > startIndex && lines[index].StartsWith("  - id: ", StringComparison.Ordinal))
+            {
+                break;
+            }
+
+            if (lines[index].StartsWith("- project: ", StringComparison.Ordinal))
+            {
+                break;
+            }
+
+            sectionLines.Add(lines[index]);
+        }
+
+        return string.Join(Environment.NewLine, sectionLines);
     }
 
     private static Assembly? TryLoadAssembly(string assemblyName)

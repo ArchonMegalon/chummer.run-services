@@ -314,6 +314,7 @@ repo_execution_tracks:
     - WL-149
     - WL-150
     - WL-151
+    - WL-152
     completed_dependency_backlog:
     - WL-088
     - WL-095
@@ -330,6 +331,12 @@ repo_execution_tracks:
       disposition: mapped_to_explicit_hub_acceptance_work
     - candidate_id: 4367
       finding_key: project.hub_legacy_host_clutter_present
+      disposition: covered_by_legacy_boundary_acceptance_and_verification
+    - candidate_id: 21818
+      finding_key: project.uncovered_scope
+      disposition: covered_by_legacy_boundary_acceptance_and_verification
+    - candidate_id: 53655
+      finding_key: project.queue_exhausted_with_uncovered_scope
       disposition: covered_by_legacy_boundary_acceptance_and_verification
     - candidate_id: 8667
       finding_key: project.uncovered_scope
@@ -381,6 +388,11 @@ repo_execution_tracks:
     - bash scripts/ai/verify.sh
     executable_backlog:
     - WL-090
+    - WL-152
+    auditor_findings:
+    - candidate_id: 2367
+      finding_key: project.queue_exhausted_with_uncovered_scope
+      disposition: mapped_to_explicit_relay_runtime_alignment_work
   - id: P3
     parent_milestone: C0
     title: Group-level asset review and publication seam mapping
