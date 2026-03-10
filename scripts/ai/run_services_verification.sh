@@ -20,6 +20,13 @@ if ! rg -n '<HintPath>\.\.\\Chummer\.Play\.Contracts\\bin\\\$\(Configuration\)\\
   exit 1
 fi
 
+if ! rg -n '<HintPath>\.\.\\Chummer\.Media\.Contracts\\bin\\\$\(Configuration\)\\net8\.0\\Chummer\.Media\.Contracts\.dll</HintPath>' \
+  Chummer.Run.Contracts/Chummer.Run.Contracts.csproj \
+  Chummer.Run.AI/Chummer.Run.AI.csproj >/dev/null; then
+  echo "Chummer.Media.Contracts consumers must point at the built canonical contract assembly." >&2
+  exit 1
+fi
+
 scripts/ai/build_r1_cleanroom.sh >/dev/null
 
 SDK_VERSION="$(dotnet --version)"
@@ -38,6 +45,7 @@ if [[ ! -f "$CSC_DLL" || -z "$NETCORE_REF_DIR" || -z "$ASPNET_REF_DIR" || -z "$N
 fi
 
 cp Chummer.Play.Contracts/bin/Debug/net8.0/Chummer.Play.Contracts.dll "$TMP_DIR/"
+cp Chummer.Media.Contracts/bin/Debug/net8.0/Chummer.Media.Contracts.dll "$TMP_DIR/"
 cp Chummer.Run.Api/bin/Debug/net8.0/Chummer.Run.Api.dll "$TMP_DIR/"
 cp Chummer.Run.Identity/bin/Debug/net8.0/Chummer.Run.Identity.dll "$TMP_DIR/"
 cp Chummer.Run.Registry/bin/Debug/net8.0/Chummer.Run.Registry.dll "$TMP_DIR/"
