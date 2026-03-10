@@ -281,6 +281,26 @@ current_release_blockers:
 projects:
   hub:
     executable_queue:
+    - id: P6
+      milestone: C1
+      title: Chummer.Media.Contracts package-only seam for media-factory split
+      status: done
+      backlog:
+      - WL-095
+      - WL-103
+      - WL-109
+      - WL-123
+      - WL-134
+      contract_sets:
+      - media_execution_vnext
+      verification:
+      - tests/RunServicesVerification/CompatibilityVerification.cs
+      - tests/RunServicesVerification/ApprovalAndMediaVerification.cs
+      commands:
+      - bash scripts/ai/verify.sh
+      notes:
+      - Render job, asset, manifest, and lifecycle DTO ownership remains canonical in Chummer.Media.Contracts.
+      - Run-services keeps orchestration-only media drafting and delivery policy DTOs in Chummer.Run.Contracts.Media.
     - id: P12
       milestone: C2
       title: Legacy desktop/tooling boundary split from hosted orchestration root
