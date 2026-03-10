@@ -313,6 +313,7 @@ repo_execution_tracks:
     - WL-148
     - WL-149
     - WL-150
+    - WL-151
     completed_dependency_backlog:
     - WL-088
     - WL-095
@@ -333,9 +334,15 @@ repo_execution_tracks:
     - candidate_id: 8667
       finding_key: project.uncovered_scope
       disposition: covered_by_render_only_media_factory_acceptance_dependency
+    - candidate_id: 21817
+      finding_key: project.uncovered_scope
+      disposition: covered_by_media_package_only_seam_acceptance_dependency
     - candidate_id: 53652
       finding_key: project.queue_exhausted_with_uncovered_scope
       disposition: covered_by_render_only_media_factory_acceptance_dependency
+    - candidate_id: 53654
+      finding_key: project.queue_exhausted_with_uncovered_scope
+      disposition: covered_by_media_package_only_seam_acceptance_dependency
     - candidate_id: 8697
       finding_key: project.media_contracts_mix_render_and_narrative
       disposition: covered_by_render_only_media_package_acceptance_and_verification
