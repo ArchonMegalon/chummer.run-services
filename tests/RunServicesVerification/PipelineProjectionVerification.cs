@@ -127,6 +127,10 @@ internal static class PipelineProjectionVerification
         await gateway.ExecuteRouteAsync(request, CancellationToken.None);
         await gateway.ExecuteRouteAsync(request, CancellationToken.None);
 
+        var status = await gateway.GetStatusAsync();
+        VerificationAssert.True(status.SelectionVisibility.TotalRoutes >= 2, "Gateway status should publish provider-selection totals.");
+        VerificationAssert.True(status.SelectionVisibility.RecentAudits.Count >= 2, "Gateway status should publish route audit entries.");
+
         var projection = gateway.GetGatewayPipelineProjection();
         VerificationAssert.Equal("ai-gateway", projection.Pipeline, "Gateway projection should identify ai-gateway.");
         VerificationAssert.True(projection.Idempotency.ReplayCount >= 1, "Gateway projection should track replayed requests.");

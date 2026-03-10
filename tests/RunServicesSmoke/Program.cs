@@ -547,6 +547,22 @@ async Task VerifyAiGatewayWorkflowAsync()
     Assert(run.Passed, "prompt-lab runs should pass when all expected grounded signals are present");
     Assert(run.PassedCases == 1 && run.TotalCases == 1, "evaluation runs should report pass/fail counts");
     Assert(evaluations.TryGetRun(run.RunId)?.SuiteId == "suite_smoke", "evaluation runs should be queryable after execution");
+
+    var budgetRejected = await gateway.ExecuteRouteAsync(new ProviderRouteRequest(
+        Purpose: "coach.answer.budget-limit",
+        Prompt: render.RenderedText,
+        StructuredOutput: false,
+        MaxTokens: 300000,
+        SessionId: "session_ai",
+        PromptLineage: render.Lineage), CancellationToken.None);
+    Assert(!budgetRejected.Success, "gateway should block routes that exceed budget allowances");
+
+    var status = await gateway.GetStatusAsync();
+    Assert(status.SelectionVisibility.TotalRoutes >= 2, "gateway status should include route selection totals");
+    Assert(status.SelectionVisibility.Providers.Any(entry => entry.Provider == AiProvider.AiMagicx && entry.SuccessfulSelections >= 1), "gateway status should include successful provider selections");
+    Assert(status.SelectionVisibility.Providers.Any(entry => entry.Provider == AiProvider.AiMagicx && entry.BudgetRejectedSelections >= 1), "gateway status should include budget-rejected selections");
+    Assert(status.SelectionVisibility.RecentAudits.Count >= 2, "gateway status should include recent route audit entries");
+    Assert(status.SelectionVisibility.RecentAudits.Any(entry => !entry.BudgetAllowed && string.Equals(entry.Purpose, "coach.answer.budget-limit", StringComparison.Ordinal)), "gateway audits should include rejected budget routes");
 }
 
 async Task VerifyGovernedSkillRuntimeWorkflowAsync()

@@ -14,12 +14,15 @@ public interface IAiGatewayService
 
 public sealed class AiGatewayService : IAiGatewayService
 {
+    private const int MaxRouteAudits = 200;
     private readonly IProviderRouter _router;
     private readonly IReadOnlyList<IProviderAdapter> _providers;
     private readonly IAiBudgetService _budget;
     private readonly IPromptRegistry _prompts;
     private readonly ConcurrentDictionary<string, byte> _idempotencyKeys = new(StringComparer.Ordinal);
     private readonly ConcurrentQueue<PipelineDeadLetterEntry> _deadLetters = new();
+    private readonly ConcurrentQueue<GatewayRouteAuditEntry> _routeAudits = new();
+    private readonly ConcurrentDictionary<AiProvider, ProviderSelectionCounter> _providerSelections = new();
     private long _processedCount;
     private long _successCount;
     private long _failureCount;
@@ -45,6 +48,8 @@ public sealed class AiGatewayService : IAiGatewayService
         Interlocked.Increment(ref _processedCount);
         TrackIdempotency(request);
         var decision = _router.Resolve(request);
+        var auditId = Guid.NewGuid().ToString("N");
+        var now = DateTimeOffset.UtcNow;
         var budgetSessionId = ResolveBudgetSessionId(request.SessionId, request);
         var budgetRequest = new BudgetCheckRequest(
             SessionId: budgetSessionId,
@@ -55,6 +60,17 @@ public sealed class AiGatewayService : IAiGatewayService
         {
             Interlocked.Increment(ref _failureCount);
             EnqueueDeadLetter(request, budgetResult.RejectedReason ?? "budget rejected");
+            TrackProviderSelection(decision, success: false, budgetRejected: true);
+            AppendRouteAudit(new GatewayRouteAuditEntry(
+                AuditId: auditId,
+                OccurredAtUtc: now,
+                SessionId: budgetSessionId,
+                Purpose: request.Purpose,
+                Decision: decision,
+                BudgetAllowed: false,
+                BudgetOutcome: budgetResult.RejectedReason ?? "budget rejected",
+                Success: false,
+                Error: budgetResult.RejectedReason));
             return new GatewayInvocation(
                 Request: request,
                 Decision: decision,
@@ -70,6 +86,17 @@ public sealed class AiGatewayService : IAiGatewayService
         {
             Interlocked.Increment(ref _failureCount);
             EnqueueDeadLetter(request, $"{decision.Provider} disabled");
+            TrackProviderSelection(decision, success: false, budgetRejected: false);
+            AppendRouteAudit(new GatewayRouteAuditEntry(
+                AuditId: auditId,
+                OccurredAtUtc: now,
+                SessionId: budgetSessionId,
+                Purpose: request.Purpose,
+                Decision: decision,
+                BudgetAllowed: true,
+                BudgetOutcome: "provider disabled",
+                Success: false,
+                Error: $"{decision.Provider} is not enabled in the current runtime configuration."));
             return new GatewayInvocation(
                 Request: request,
                 Decision: decision,
@@ -85,6 +112,17 @@ public sealed class AiGatewayService : IAiGatewayService
             Interlocked.Increment(ref _successCount);
             Interlocked.Add(ref _budgetUnitsConsumed, Math.Max(1, request.MaxTokens / 512));
             AddEstimatedCost(decision.EstimatedCostUsd);
+            TrackProviderSelection(decision, success: true, budgetRejected: false);
+            AppendRouteAudit(new GatewayRouteAuditEntry(
+                AuditId: auditId,
+                OccurredAtUtc: now,
+                SessionId: budgetSessionId,
+                Purpose: request.Purpose,
+                Decision: decision,
+                BudgetAllowed: true,
+                BudgetOutcome: "allowed",
+                Success: true,
+                Error: null));
             return new GatewayInvocation(
                 Request: request,
                 Decision: decision,
@@ -97,6 +135,17 @@ public sealed class AiGatewayService : IAiGatewayService
         {
             Interlocked.Increment(ref _failureCount);
             EnqueueDeadLetter(request, exception.Message);
+            TrackProviderSelection(decision, success: false, budgetRejected: false);
+            AppendRouteAudit(new GatewayRouteAuditEntry(
+                AuditId: auditId,
+                OccurredAtUtc: now,
+                SessionId: budgetSessionId,
+                Purpose: request.Purpose,
+                Decision: decision,
+                BudgetAllowed: true,
+                BudgetOutcome: "provider error",
+                Success: false,
+                Error: exception.Message));
             return new GatewayInvocation(
                 Request: request,
                 Decision: decision,
@@ -140,6 +189,7 @@ public sealed class AiGatewayService : IAiGatewayService
             RegisteredProviders: providers,
             PromptTemplates: _prompts.List().ToArray(),
             BudgetStatuses: budgetStatuses,
+            SelectionVisibility: BuildSelectionVisibility(),
             UtcNow: DateTimeOffset.UtcNow);
 
         return Task.FromResult(status);
@@ -223,5 +273,83 @@ public sealed class AiGatewayService : IAiGatewayService
         } while (Math.Abs(Interlocked.CompareExchange(ref _estimatedCostUsd, computed, initial) - initial) > double.Epsilon);
     }
 
+    private GatewaySelectionVisibility BuildSelectionVisibility()
+    {
+        var providerStatuses = _providerSelections
+            .OrderBy(pair => pair.Key.ToString(), StringComparer.Ordinal)
+            .Select(pair => pair.Value.ToStatus(pair.Key))
+            .ToArray();
+        var totalRoutes = providerStatuses.Sum(static status => status.TotalSelections);
+        var totalFallbackRoutes = providerStatuses.Sum(static status => status.FallbackSelections);
+        var audits = _routeAudits.TakeLast(50).ToArray();
+        return new GatewaySelectionVisibility(
+            TotalRoutes: totalRoutes,
+            TotalFallbackRoutes: totalFallbackRoutes,
+            Providers: providerStatuses,
+            RecentAudits: audits);
+    }
+
+    private void TrackProviderSelection(ProviderRouteDecision decision, bool success, bool budgetRejected)
+    {
+        var counter = _providerSelections.GetOrAdd(decision.Provider, _ => new ProviderSelectionCounter());
+        counter.Record(decision, success, budgetRejected);
+    }
+
+    private void AppendRouteAudit(GatewayRouteAuditEntry entry)
+    {
+        _routeAudits.Enqueue(entry);
+        while (_routeAudits.Count > MaxRouteAudits && _routeAudits.TryDequeue(out _))
+        {
+        }
+    }
+
     private static int ToInt(long value) => value > int.MaxValue ? int.MaxValue : (int)value;
+
+    private sealed class ProviderSelectionCounter
+    {
+        private int _total;
+        private int _successful;
+        private int _failed;
+        private int _budgetRejected;
+        private int _fallback;
+        private long _lastSelectedAtUnixMs;
+
+        public void Record(ProviderRouteDecision decision, bool success, bool budgetRejected)
+        {
+            Interlocked.Increment(ref _total);
+            Interlocked.Exchange(ref _lastSelectedAtUnixMs, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            if (decision.FallbackUsed)
+            {
+                Interlocked.Increment(ref _fallback);
+            }
+
+            if (success)
+            {
+                Interlocked.Increment(ref _successful);
+                return;
+            }
+
+            Interlocked.Increment(ref _failed);
+            if (budgetRejected)
+            {
+                Interlocked.Increment(ref _budgetRejected);
+            }
+        }
+
+        public ProviderSelectionStatus ToStatus(AiProvider provider)
+        {
+            var lastSelectedAtUnixMs = Interlocked.Read(ref _lastSelectedAtUnixMs);
+            var lastSelectedAtUtc = lastSelectedAtUnixMs <= 0
+                ? (DateTimeOffset?)null
+                : DateTimeOffset.FromUnixTimeMilliseconds(lastSelectedAtUnixMs);
+            return new ProviderSelectionStatus(
+                Provider: provider,
+                TotalSelections: Volatile.Read(ref _total),
+                SuccessfulSelections: Volatile.Read(ref _successful),
+                FailedSelections: Volatile.Read(ref _failed),
+                BudgetRejectedSelections: Volatile.Read(ref _budgetRejected),
+                FallbackSelections: Volatile.Read(ref _fallback),
+                LastSelectedAtUtc: lastSelectedAtUtc);
+        }
+    }
 }
