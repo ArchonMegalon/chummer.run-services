@@ -18,6 +18,7 @@ using RegistryHubReviewRequest = Chummer.Run.Contracts.Registry.HubReviewRequest
 using RegistryHubReviewResponse = Chummer.Run.Contracts.Registry.HubReviewResponse;
 using RunDocsContracts = Chummer.Run.Contracts.Docs;
 using RunGatewayContracts = Chummer.Run.Contracts.Gateway;
+using RunInteropContracts = Chummer.Run.Contracts.Interop;
 using RunMemoryContracts = Chummer.Run.Contracts.Memory;
 using RunRelayContracts = Chummer.Run.Contracts.Relay;
 using RunSpiderContracts = Chummer.Run.Contracts.Spider;
@@ -85,6 +86,8 @@ internal static class CompatibilityVerification
         AssertEquivalentShape(typeof(GatewayStatus), typeof(RunGatewayContracts.GatewayStatus));
         AssertEquivalentShape(typeof(SessionEventEnvelope), typeof(RunRelayContracts.SessionEventEnvelope));
         AssertEquivalentShape(typeof(SessionRuntimeBundleDto), typeof(RunRelayContracts.SessionRuntimeBundleDto));
+        AssertEquivalentShape(typeof(Chummer.Play.Contracts.Interop.InteropExportPackage), typeof(RunInteropContracts.InteropExportPackage));
+        AssertEquivalentShape(typeof(Chummer.Play.Contracts.Interop.InteropImportResult), typeof(RunInteropContracts.InteropImportResult));
         AssertEquivalentShape(typeof(SessionMemoryDraftRequest), typeof(RunMemoryContracts.SessionMemoryDraftRequest));
         AssertEquivalentShape(typeof(PersonaMemoryResult), typeof(RunMemoryContracts.PersonaMemoryResult));
         AssertEquivalentShape(typeof(SpiderObservation), typeof(RunSpiderContracts.SpiderObservation));
@@ -100,6 +103,12 @@ internal static class CompatibilityVerification
         VerificationAssert.True(
             Enum.GetNames(typeof(InterruptionLevel)).SequenceEqual(Enum.GetNames(typeof(RunSpiderContracts.InterruptionLevel)), StringComparer.Ordinal),
             "Spider interruption enums should remain aligned.");
+        VerificationAssert.True(
+            Enum.GetNames(typeof(Chummer.Play.Contracts.Interop.InteropAssetKind)).SequenceEqual(Enum.GetNames(typeof(RunInteropContracts.InteropAssetKind)), StringComparer.Ordinal),
+            "Interop asset-kind enums should remain aligned.");
+        VerificationAssert.True(
+            Enum.GetNames(typeof(Chummer.Play.Contracts.Interop.InteropImportMode)).SequenceEqual(Enum.GetNames(typeof(RunInteropContracts.InteropImportMode)), StringComparer.Ordinal),
+            "Interop import-mode enums should remain aligned.");
     }
 
     private static void VerifyLegacyAiCompatibilityShapes()

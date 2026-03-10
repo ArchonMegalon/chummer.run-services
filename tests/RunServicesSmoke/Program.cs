@@ -4,6 +4,7 @@ using Chummer.Run.AI.Services.Gateway;
 using Chummer.Run.AI.Services.Lore;
 using Chummer.Run.AI.Services.Newspaper;
 using Chummer.Run.AI.Services.Ops;
+using Chummer.Run.AI.Services.Interop;
 using Chummer.Run.AI.Services.Session;
 using Chummer.Run.AI.Services.Spider;
 using Chummer.Run.AI.Services.Transcription;
@@ -16,6 +17,7 @@ using Chummer.Play.Contracts.Relay;
 using Chummer.Play.Contracts.Spider;
 using Chummer.Run.Contracts.AI.Newspaper;
 using Chummer.Run.Contracts.Identity;
+using Chummer.Run.Contracts.Interop;
 using Chummer.Run.Contracts.Ops;
 using Chummer.Run.Contracts.Publication;
 using Chummer.Run.Contracts.Registry;
@@ -74,6 +76,7 @@ await VerifySessionWorkflowAsync();
 VerifySpiderWorkflow();
 VerifyLoreAndPersonaWorkflow();
 await VerifyGmOpsBoardWorkflowAsync();
+VerifyInteropWorkflow();
 await VerifyCreativeWorkflowAsync();
 
 Console.WriteLine("run-services in-process smoke passed");
@@ -663,6 +666,81 @@ async Task VerifyGmOpsBoardWorkflowAsync()
     var list = controller.ListPrepAssets(campaignId: "campaign_smoke", sessionId: "session_ops_smoke", sceneId: "scene_smoke", kind: null).Result as OkObjectResult;
     var listPayload = list?.Value as GmPrepAssetListResponse;
     Assert(listPayload?.TotalCount == 2, "ops-board list endpoint should filter scene prep assets");
+}
+
+void VerifyInteropWorkflow()
+{
+    var ledger = new SessionLedgerService();
+    var outbox = new DeliveryOutboxService();
+    var ops = new GmOpsBoardService(ledger, outbox);
+    var service = new InteropExportService(ops);
+    var controller = new InteropController(service)
+    {
+        ControllerContext = new ControllerContext
+        {
+            HttpContext = new DefaultHttpContext()
+        }
+    };
+
+    var prepCreate = ops.CreatePrepAsset(new GmPrepAssetCreateRequest(
+        CampaignId: "campaign_interop_smoke",
+        SessionId: "session_interop_smoke",
+        SceneId: "scene_interop_smoke",
+        Title: "Interop smoke prep",
+        Kind: GmPrepAssetKind.Checklist,
+        Audience: GmPrepAssetAudience.GameMaster,
+        Summary: "prep surface for interop export",
+        Body: "Confirm payload integrity before import",
+        Tags: ["interop", "smoke"],
+        ChecklistItems:
+        [
+            new GmPrepChecklistItem("interop-smoke-1", "Verify round-trip provenance")
+        ],
+        SourceEventIds: Array.Empty<string>(),
+        CreatedBy: "gm.interop.smoke",
+        RuntimeFingerprint: "interop-smoke"));
+    Assert(prepCreate.AssetId.StartsWith("prep_", StringComparison.Ordinal), "interop smoke should seed prep assets for export.");
+
+    var exportResult = controller.Export(new InteropExportRequest(
+        CampaignId: "campaign_interop_smoke",
+        SessionId: "session_interop_smoke",
+        RequestedBy: "gm.interop.smoke")).Result as OkObjectResult;
+    var exported = exportResult?.Value as InteropExportPackage;
+    Assert(exported is not null, "interop export endpoint should return an export package");
+    Assert(exported!.ContractFamily == "interop_export_v1", "interop export should use the canonical family");
+    Assert(exported.Manifest.CharacterCount >= 1, "interop export should include character assets");
+    Assert(exported.Manifest.NpcCount >= 1, "interop export should include npc assets");
+    Assert(exported.Manifest.SessionCount >= 1, "interop export should include session assets");
+    Assert(exported.Manifest.EncounterCount >= 1, "interop export should include encounter assets");
+    Assert(exported.Manifest.PrepCount >= 1, "interop export should include prep assets");
+    Assert(exported.Manifest.TotalCount == exported.Assets.Count, "interop export manifest total should match exported assets");
+
+    var importResult = controller.Import(new InteropImportRequest(exported, ImportedBy: "gm.interop.smoke")).Result as OkObjectResult;
+    var imported = importResult?.Value as InteropImportResult;
+    Assert(imported is not null, "interop import endpoint should return an import payload");
+    Assert(imported!.ImportedCount == exported.Manifest.TotalCount, "interop import should accept untampered exports");
+    Assert(imported.RejectedCount == 0, "interop import should not reject untampered exports");
+    Assert(imported.ProvenanceRoundTrip, "interop import should preserve provenance round-trip");
+
+    var roundTripResult = controller.RoundTrip(new InteropRoundTripRequest(
+        Export: new InteropExportRequest(
+            CampaignId: "campaign_interop_smoke",
+            SessionId: "session_interop_smoke",
+            RequestedBy: "gm.interop.smoke"),
+        ImportedBy: "gm.interop.smoke")).Result as OkObjectResult;
+    var roundTrip = roundTripResult?.Value as InteropRoundTripResult;
+    Assert(roundTrip is not null, "interop round-trip endpoint should return a round-trip payload");
+    Assert(roundTrip!.ProvenanceRoundTrip, "interop round-trip should preserve provenance");
+    Assert(roundTrip.ExportPackage.Assets.All(asset => asset.Provenance.RoundTripId == roundTrip.RoundTripId), "interop round-trip id should remain stable across exported assets");
+
+    var tamperedAssets = roundTrip.ExportPackage.Assets.ToArray();
+    tamperedAssets[0] = tamperedAssets[0] with { PayloadJson = tamperedAssets[0].PayloadJson + " " };
+    var tamperedPackage = roundTrip.ExportPackage with { Assets = tamperedAssets };
+    var tamperedImportResult = controller.Import(new InteropImportRequest(tamperedPackage, ImportedBy: "gm.interop.smoke")).Result as OkObjectResult;
+    var tamperedImport = tamperedImportResult?.Value as InteropImportResult;
+    Assert(tamperedImport is not null, "interop import should still return a payload when detecting tampering");
+    Assert(tamperedImport!.RejectedCount >= 1, "interop import should reject tampered assets");
+    Assert(!tamperedImport.ProvenanceRoundTrip, "interop import should report failed provenance round-trip on tampering");
 }
 
 async Task VerifyNewspaperGatewayRoutingAsync()
