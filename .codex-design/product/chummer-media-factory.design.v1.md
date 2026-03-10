@@ -252,7 +252,7 @@ All stores are keyed by durable IDs and safe for replay/reconciliation. Binary b
 * **M5** run-services integration and runtime cutover
 * **M6** hardening and release readiness
 
-Milestone detail lives in `docs/milestones`.
+Milestone detail lives in `milestones`.
 
 ## 11. Release bar
 

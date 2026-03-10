@@ -4,4 +4,3 @@ items:
 - Finish milestone coverage modeling for hub so ETA and completion truth are no longer partial.
 - Publish or append runnable backlog for Dedicated `Chummer.Play.Contracts` and `/api/play/*` seams are not yet public package/API reality for the new play repo..
 - Keep compatibility wrappers server-side only during migration and stop exposing them as a peer contract surface.
-- Sync the approved Chummer design bundle into `hub` under `.codex-design/` and refresh repo-local review context.
