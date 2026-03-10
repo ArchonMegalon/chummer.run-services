@@ -1,6 +1,5 @@
 mode: prepend
 items:
-- Add milestone mapping or executable queue work for Legacy desktop/tooling clutter still shares the run-services repo root with hosted-service code..
 - Publish or append runnable backlog for The missing `Chummer.Media.Contracts` package still prevents a dedicated media-factory repo from becoming a real package-only seam..
 - Add milestone mapping or executable queue work for The missing `Chummer.Media.Contracts` package still prevents a dedicated media-factory repo from becoming a real package-only seam..
 - Publish or append runnable backlog for `Chummer.Run.Contracts.Media` still needs a clean split between render-only media DTOs and upstream narrative-generation, delivery, and session-aware orchestration DTOs..
