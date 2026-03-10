@@ -84,6 +84,15 @@ groups:
         phases.
       severity: medium
       published_at: '2026-03-09T12:56:33Z'
+    project_publication_mappings:
+    - candidate_id: 4333
+      finding_key: project.uncovered_scope
+      scope: project:hub
+      title: Materialize uncovered scope for `Chummer.Play.Contracts` and `/api/play/*` seams.
+      status: resolved
+      mapped_worklist_id: WL-086
+      resolved_on: '2026-03-09'
+      resolution_note: Hosted play package/API seam shipped via dedicated `Chummer.Play.Contracts` and public `/api/play/*` endpoints; queue overlay prompt retired.
     executable_queue:
     - milestone_id: P4
       worklist_id: WL-D007
