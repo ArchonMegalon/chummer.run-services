@@ -1,4 +1,5 @@
 using Chummer.Run.Contracts.Registry;
+using Chummer.Run.Contracts.Observability;
 using System.Collections.Concurrent;
 
 namespace Chummer.Run.Registry.Services;
@@ -22,6 +23,7 @@ public interface IHubArtifactStore
     HubArtifactDeleteAttemptResponse AttemptDelete(string id);
     HubArtifactIdentifier RegisterInstall(string id, HubInstallEvent installEvent);
     HubReviewListResponse AddReview(string artifactId, HubReviewRequest request);
+    PipelineProjection GetRegistryPipelineProjection();
 }
 
 public sealed class HubArtifactStore : IHubArtifactStore
@@ -90,7 +92,14 @@ public sealed class HubArtifactStore : IHubArtifactStore
     private readonly ConcurrentDictionary<string, HubArtifactInternal> _artifacts = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, RuntimeBundleArtifactInternal> _runtimeBundleArtifacts = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, RuntimeBundleHeadInternal> _runtimeBundleHeads = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentQueue<PipelineDeadLetterEntry> _deadLetters = new();
     private readonly object _sync = new();
+    private long _upsertCount;
+    private long _runtimeIssueCount;
+    private long _runtimeIssueIdempotentCount;
+    private DateTimeOffset? _lastRuntimeIssueReplayAtUtc;
+    private long _installCount;
+    private long _reviewCount;
 
     public HubArtifactMetadata UpsertArtifact(HubArtifactCreateRequest request)
     {
@@ -103,6 +112,7 @@ public sealed class HubArtifactStore : IHubArtifactStore
             request.RuntimeFingerprint,
             request.StateReason);
         _artifacts[metadata.Id] = metadata;
+        Interlocked.Increment(ref _upsertCount);
         return ToMetadata(metadata);
     }
 
@@ -126,6 +136,8 @@ public sealed class HubArtifactStore : IHubArtifactStore
                 && existingHead.OfflineCapable == request.OfflineCapable
                 && string.Equals(existingHead.CollaborationMode, collaborationMode, StringComparison.Ordinal))
             {
+                Interlocked.Increment(ref _runtimeIssueIdempotentCount);
+                _lastRuntimeIssueReplayAtUtc = DateTimeOffset.UtcNow;
                 var existingMetadata = _artifacts[existingHead.CurrentArtifactId];
                 var existingProjection = _runtimeBundleArtifacts[existingHead.CurrentArtifactId];
                 return new RuntimeBundleIssueResponse(
@@ -207,6 +219,7 @@ public sealed class HubArtifactStore : IHubArtifactStore
                 PreviousArtifactId = previousArtifactId
             };
             _runtimeBundleHeads[headKey] = nextHead;
+            Interlocked.Increment(ref _runtimeIssueCount);
 
             return new RuntimeBundleIssueResponse(
                 Artifact: ToMetadata(artifact),
@@ -355,6 +368,7 @@ public sealed class HubArtifactStore : IHubArtifactStore
     {
         if (!_artifacts.TryGetValue(id, out var entry))
         {
+            EnqueueDeadLetter(id, "artifact-not-found");
             return new HubArtifactDeleteAttemptResponse(
                 Id: id,
                 Accepted: false,
@@ -362,6 +376,7 @@ public sealed class HubArtifactStore : IHubArtifactStore
                 State: HubArtifactState.Active);
         }
 
+        EnqueueDeadLetter(id, "hard-delete-disabled");
         return new HubArtifactDeleteAttemptResponse(
             Id: id,
             Accepted: false,
@@ -390,6 +405,7 @@ public sealed class HubArtifactStore : IHubArtifactStore
         lock (_sync)
         {
             entry.InstallCount++;
+            Interlocked.Increment(ref _installCount);
             if (installEvent.ActiveRuntimeRef)
             {
                 entry.ActiveRuntimeRefCount++;
@@ -413,6 +429,7 @@ public sealed class HubArtifactStore : IHubArtifactStore
     {
         if (!_artifacts.TryGetValue(artifactId, out var entry))
         {
+            EnqueueDeadLetter(artifactId, "review-target-not-found");
             return new HubReviewListResponse(
                 ArtifactId: artifactId,
                 AverageScore: 0,
@@ -427,6 +444,7 @@ public sealed class HubArtifactStore : IHubArtifactStore
                 entry.ReviewScores.Add(request.Score);
                 entry.UpdatedAtUtc = DateTimeOffset.UtcNow;
             }
+            Interlocked.Increment(ref _reviewCount);
         }
 
         double average;
@@ -451,6 +469,32 @@ public sealed class HubArtifactStore : IHubArtifactStore
             Reviews: reviews);
     }
 
+    public PipelineProjection GetRegistryPipelineProjection()
+    {
+        var active = _artifacts.Values.Count(item => item.State == HubArtifactState.Active);
+        var superseded = _artifacts.Values.Count(item => item.State == HubArtifactState.Superseded);
+        var banned = _artifacts.Values.Count(item => item.State == HubArtifactState.BannedButRetained);
+        return new PipelineProjection(
+            Pipeline: "registry",
+            Observability: new PipelineObservabilityProjection(
+                ProcessedCount: ToInt(_upsertCount + _runtimeIssueCount + _installCount + _reviewCount),
+                ActiveCount: active,
+                SucceededCount: _runtimeBundleHeads.Count,
+                FailedCount: banned,
+                DuplicateCount: superseded,
+                IgnoredCount: 0),
+            Idempotency: new PipelineIdempotencyProjection(
+                TrackedKeys: _runtimeBundleHeads.Count,
+                ReplayCount: ToInt(_runtimeIssueIdempotentCount),
+                LastReplayAtUtc: _lastRuntimeIssueReplayAtUtc),
+            Cost: new PipelineCostProjection(
+                EstimatedUsd: 0,
+                BudgetUnitsConsumed: 0),
+            DeadLetter: new PipelineDeadLetterProjection(
+                Count: _deadLetters.Count,
+                Recent: _deadLetters.Take(25).ToArray()));
+    }
+
     private IEnumerable<HubArtifactInternal> FilterArtifacts(string? query, HubArtifactKind? kind, HubArtifactState? state)
     {
         var normalized = NormalizeQuery(query);
@@ -466,6 +510,17 @@ public sealed class HubArtifactStore : IHubArtifactStore
     }
 
     private static string NormalizeQuery(string? query) => (query ?? string.Empty).Trim();
+
+    private void EnqueueDeadLetter(string itemId, string reason)
+    {
+        _deadLetters.Enqueue(new PipelineDeadLetterEntry(
+            ItemId: itemId,
+            Reason: reason,
+            OccurredAtUtc: DateTimeOffset.UtcNow));
+        while (_deadLetters.Count > 200 && _deadLetters.TryDequeue(out _))
+        {
+        }
+    }
 
     private static string? NormalizeOptional(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
@@ -640,4 +695,6 @@ public sealed class HubArtifactStore : IHubArtifactStore
             LastInstalledAtUtc = DateTimeOffset.MinValue
         };
     }
+
+    private static int ToInt(long value) => value > int.MaxValue ? int.MaxValue : (int)value;
 }

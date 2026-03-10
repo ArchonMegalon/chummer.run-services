@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
+using Chummer.Run.Contracts.Observability;
 
 namespace Chummer.Run.AI.Services.Session;
 
@@ -9,6 +10,7 @@ public interface ISessionLedgerService
     Task<SessionRelayMergeResponse> MergeEventsAsync(IReadOnlyList<SessionEventEnvelope> events, CancellationToken cancellationToken = default);
     SessionEventProjectionDto GetProjection(string sessionId, string sceneId);
     IReadOnlyList<SessionEventEnvelope> GetEvents(string sessionId, string sceneId);
+    PipelineProjection GetRelayPipelineProjection();
 }
 
 public sealed class SessionLedgerService : ISessionLedgerService
@@ -19,6 +21,13 @@ public sealed class SessionLedgerService : ISessionLedgerService
     }
 
     private readonly ConcurrentDictionary<string, SceneState> _states = new();
+    private readonly ConcurrentQueue<PipelineDeadLetterEntry> _deadLetters = new();
+    private long _processedEvents;
+    private long _duplicateEvents;
+    private long _ignoredEvents;
+    private long _acceptedEvents;
+    private long _idempotencyReplayCount;
+    private DateTimeOffset? _lastReplayAtUtc;
 
     public Task<SessionRelayMergeResponse> MergeEventsAsync(IReadOnlyList<SessionEventEnvelope> events, CancellationToken cancellationToken = default)
     {
@@ -44,6 +53,15 @@ public sealed class SessionLedgerService : ISessionLedgerService
             .Where(item => !string.IsNullOrWhiteSpace(item.EventId))
             .ToList();
         var ignoredEvents = events.Count - filteredEvents.Count;
+        Interlocked.Add(ref _processedEvents, events.Count);
+        if (ignoredEvents > 0)
+        {
+            Interlocked.Add(ref _ignoredEvents, ignoredEvents);
+            EnqueueDeadLetter(
+                itemId: $"{firstEvent.SessionId}:{firstEvent.SceneId}:{Guid.NewGuid():N}",
+                reason: "relay-ignored-invalid-or-wrong-scene",
+                fingerprint: $"{firstEvent.SessionId}:{firstEvent.SceneId}");
+        }
         if (filteredEvents.Count == 0)
         {
             return Task.FromResult(new SessionRelayMergeResponse(
@@ -76,6 +94,13 @@ public sealed class SessionLedgerService : ISessionLedgerService
                 {
                     duplicateEvents++;
                 }
+            }
+            Interlocked.Add(ref _acceptedEvents, acceptedEvents);
+            Interlocked.Add(ref _duplicateEvents, duplicateEvents);
+            if (duplicateEvents > 0)
+            {
+                Interlocked.Add(ref _idempotencyReplayCount, duplicateEvents);
+                _lastReplayAtUtc = DateTimeOffset.UtcNow;
             }
 
             var ordered = sceneState.Events
@@ -124,6 +149,31 @@ public sealed class SessionLedgerService : ISessionLedgerService
         {
             return sceneState.Events.ToArray();
         }
+    }
+
+    public PipelineProjection GetRelayPipelineProjection()
+    {
+        var activeScenes = _states.Count;
+        var failed = 0;
+        return new PipelineProjection(
+            Pipeline: "relay",
+            Observability: new PipelineObservabilityProjection(
+                ProcessedCount: ToInt(_processedEvents),
+                ActiveCount: activeScenes,
+                SucceededCount: ToInt(_acceptedEvents),
+                FailedCount: failed,
+                DuplicateCount: ToInt(_duplicateEvents),
+                IgnoredCount: ToInt(_ignoredEvents)),
+            Idempotency: new PipelineIdempotencyProjection(
+                TrackedKeys: CountTrackedRelayKeys(),
+                ReplayCount: ToInt(_idempotencyReplayCount),
+                LastReplayAtUtc: _lastReplayAtUtc),
+            Cost: new PipelineCostProjection(
+                EstimatedUsd: 0,
+                BudgetUnitsConsumed: 0),
+            DeadLetter: new PipelineDeadLetterProjection(
+                Count: _deadLetters.Count,
+                Recent: _deadLetters.Take(25).ToArray()));
     }
 
     private static string ComposeKey(string sessionId, string sceneId) =>
@@ -179,4 +229,32 @@ public sealed class SessionLedgerService : ISessionLedgerService
         var hash = sha.ComputeHash(bytes);
         return Convert.ToHexString(hash);
     }
+
+    private void EnqueueDeadLetter(string itemId, string reason, string? fingerprint)
+    {
+        _deadLetters.Enqueue(new PipelineDeadLetterEntry(
+            ItemId: itemId,
+            Reason: reason,
+            OccurredAtUtc: DateTimeOffset.UtcNow,
+            Fingerprint: fingerprint));
+        while (_deadLetters.Count > 200 && _deadLetters.TryDequeue(out _))
+        {
+        }
+    }
+
+    private int CountTrackedRelayKeys()
+    {
+        var tracked = 0;
+        foreach (var scene in _states.Values)
+        {
+            lock (scene)
+            {
+                tracked += scene.Events.Count;
+            }
+        }
+
+        return tracked;
+    }
+
+    private static int ToInt(long value) => value > int.MaxValue ? int.MaxValue : (int)value;
 }

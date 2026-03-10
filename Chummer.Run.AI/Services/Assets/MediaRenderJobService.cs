@@ -1,4 +1,5 @@
 using Chummer.Media.Contracts;
+using Chummer.Run.Contracts.Observability;
 using System.Collections.Concurrent;
 using System.Text;
 
@@ -12,6 +13,7 @@ public interface IMediaRenderJobService
 
     MediaRenderJobStatus? Get(string jobId);
     IReadOnlyList<MediaRenderJobStatus> List();
+    PipelineProjection GetMediaPipelineProjection();
 }
 
 public sealed class MediaRenderJobService : IMediaRenderJobService
@@ -35,8 +37,11 @@ public sealed class MediaRenderJobService : IMediaRenderJobService
 
     private readonly ConcurrentDictionary<string, MediaRenderJobRow> _jobs = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, string> _jobIdsByDeduplicationKey = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentQueue<PipelineDeadLetterEntry> _deadLetters = new();
     private readonly IAssetLifecycleService _assetLifecycle;
     private readonly object _sync = new();
+    private long _enqueueCount;
+    private long _dedupeReuseCount;
 
     public MediaRenderJobService(IAssetLifecycleService assetLifecycle)
     {
@@ -52,6 +57,7 @@ public sealed class MediaRenderJobService : IMediaRenderJobService
 
         if (TryGetReusableJob(normalizedRequest.DeduplicationKey, out var existing))
         {
+            Interlocked.Increment(ref _dedupeReuseCount);
             return Task.FromResult(ToStatus(existing));
         }
 
@@ -70,6 +76,7 @@ public sealed class MediaRenderJobService : IMediaRenderJobService
 
         _jobs[row.JobId] = row;
         _jobIdsByDeduplicationKey[row.DeduplicationKey] = row.JobId;
+        Interlocked.Increment(ref _enqueueCount);
 
         _ = ProcessAsync(row);
 
@@ -96,6 +103,57 @@ public sealed class MediaRenderJobService : IMediaRenderJobService
                 return ToStatus(row);
             })
             .ToArray();
+
+    public PipelineProjection GetMediaPipelineProjection()
+    {
+        var queued = 0;
+        var running = 0;
+        var succeeded = 0;
+        var failed = 0;
+        var expired = 0;
+        foreach (var row in _jobs.Values)
+        {
+            RefreshExpiry(row);
+            switch (row.State)
+            {
+                case MediaRenderJobState.Queued:
+                    queued++;
+                    break;
+                case MediaRenderJobState.Running:
+                    running++;
+                    break;
+                case MediaRenderJobState.Succeeded:
+                    succeeded++;
+                    break;
+                case MediaRenderJobState.Failed:
+                    failed++;
+                    break;
+                case MediaRenderJobState.Expired:
+                    expired++;
+                    break;
+            }
+        }
+
+        return new PipelineProjection(
+            Pipeline: "media",
+            Observability: new PipelineObservabilityProjection(
+                ProcessedCount: ToInt(_enqueueCount),
+                ActiveCount: queued + running,
+                SucceededCount: succeeded,
+                FailedCount: failed,
+                DuplicateCount: ToInt(_dedupeReuseCount),
+                IgnoredCount: expired),
+            Idempotency: new PipelineIdempotencyProjection(
+                TrackedKeys: _jobIdsByDeduplicationKey.Count,
+                ReplayCount: ToInt(_dedupeReuseCount),
+                LastReplayAtUtc: null),
+            Cost: new PipelineCostProjection(
+                EstimatedUsd: 0,
+                BudgetUnitsConsumed: 0),
+            DeadLetter: new PipelineDeadLetterProjection(
+                Count: _deadLetters.Count,
+                Recent: _deadLetters.Take(25).ToArray()));
+    }
 
     private async Task ProcessAsync(MediaRenderJobRow row)
     {
@@ -140,6 +198,15 @@ public sealed class MediaRenderJobService : IMediaRenderJobService
                 row.Error = exception.Message;
                 row.State = MediaRenderJobState.Failed;
                 row.CompletedAtUtc = DateTimeOffset.UtcNow;
+            }
+
+            _deadLetters.Enqueue(new PipelineDeadLetterEntry(
+                ItemId: row.JobId,
+                Reason: exception.Message,
+                OccurredAtUtc: DateTimeOffset.UtcNow,
+                Fingerprint: row.DeduplicationKey));
+            while (_deadLetters.Count > 200 && _deadLetters.TryDequeue(out _))
+            {
             }
 
             _jobIdsByDeduplicationKey.TryRemove(row.DeduplicationKey, out _);
@@ -256,4 +323,6 @@ public sealed class MediaRenderJobService : IMediaRenderJobService
                 Error: row.Error);
         }
     }
+
+    private static int ToInt(long value) => value > int.MaxValue ? int.MaxValue : (int)value;
 }
