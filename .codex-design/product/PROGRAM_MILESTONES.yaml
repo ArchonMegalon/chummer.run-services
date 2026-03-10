@@ -301,6 +301,51 @@ projects:
       notes:
       - Render job, asset, manifest, and lifecycle DTO ownership remains canonical in Chummer.Media.Contracts.
       - Run-services keeps orchestration-only media drafting and delivery policy DTOs in Chummer.Run.Contracts.Media.
+    - id: P7
+      milestone: C1
+      title: Chummer.Run.Contracts.Media render-only versus orchestration DTO split
+      status: done
+      backlog:
+      - WL-088
+      - WL-102
+      - WL-104
+      - WL-110
+      - WL-124
+      - WL-135
+      - WL-136
+      contract_sets:
+      - media_execution_vnext
+      verification:
+      - tests/RunServicesVerification/CompatibilityVerification.cs
+      - tests/RunServicesVerification/ApprovalAndMediaVerification.cs
+      commands:
+      - bash scripts/ai/verify.sh
+      notes:
+      - Render-only job/asset/lifecycle DTOs stay in Chummer.Media.Contracts for media-factory ownership.
+      - Narrative-generation, delivery, and session-aware orchestration DTOs stay in Chummer.Run.Contracts.Media.
+    - id: P8
+      milestone: C1
+      title: chummer-media-factory scaffold render-only asset/job boundary split
+      status: done
+      backlog:
+      - WL-088
+      - WL-095
+      - WL-098
+      - WL-102
+      - WL-104
+      - WL-111
+      - WL-125
+      - WL-137
+      contract_sets:
+      - media_execution_vnext
+      verification:
+      - tests/RunServicesVerification/CompatibilityVerification.cs
+      - tests/RunServicesVerification/ApprovalAndMediaVerification.cs
+      commands:
+      - bash scripts/ai/verify.sh
+      notes:
+      - Render-only asset/job DTO ownership remains split from narrative-authoring and delivery-policy DTOs.
+      - Runnable backlog publication for this boundary maps directly to completed media contract split work.
     - id: P12
       milestone: C2
       title: Legacy desktop/tooling boundary split from hosted orchestration root
