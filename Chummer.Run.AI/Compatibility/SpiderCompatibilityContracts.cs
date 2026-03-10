@@ -1,7 +1,7 @@
-namespace Chummer.Run.Contracts.AI;
+namespace Chummer.Run.AI.Compatibility;
 
 [Obsolete("Use Chummer.Run.Contracts.Spider.InterruptionLevel.")]
-public enum InterruptionLevel
+internal enum InterruptionLevel
 {
     Off,
     Low,
@@ -11,7 +11,7 @@ public enum InterruptionLevel
 }
 
 [Obsolete("Use Chummer.Run.Contracts.Spider.SpiderObservation.")]
-public sealed record SpiderObservation(
+internal sealed record SpiderObservation(
     string SessionId,
     string Source,
     string Payload,
@@ -20,14 +20,14 @@ public sealed record SpiderObservation(
     string? SceneRevision = null);
 
 [Obsolete("Use Chummer.Run.Contracts.Spider.FastSignal.")]
-public sealed record FastSignal(
+internal sealed record FastSignal(
     string SessionId,
     string Signal,
     int Confidence,
     bool Escalate);
 
 [Obsolete("Use Chummer.Run.Contracts.Spider.SpiderDeepAnalysis.")]
-public sealed record SpiderDeepAnalysis(
+internal sealed record SpiderDeepAnalysis(
     string SessionId,
     string SceneId,
     string SceneRevision,
@@ -44,14 +44,14 @@ public sealed record SpiderDeepAnalysis(
     IReadOnlyList<string>? FocusEventTypes = null);
 
 [Obsolete("Use Chummer.Run.Contracts.Spider.EvidencePointer.")]
-public sealed record EvidencePointer(
+internal sealed record EvidencePointer(
     string Kind,
     string Reference,
     string Label,
     string? Source = null);
 
 [Obsolete("Use Chummer.Run.Contracts.Spider.SpiderTacticalAction.")]
-public sealed record SpiderTacticalAction(
+internal sealed record SpiderTacticalAction(
     string ActionId,
     string Label,
     string Effect,
@@ -61,7 +61,7 @@ public sealed record SpiderTacticalAction(
     string? AuditEventType = null);
 
 [Obsolete("Use Chummer.Run.Contracts.Spider.SpiderActionExecutionState.")]
-public sealed record SpiderActionExecutionState(
+internal sealed record SpiderActionExecutionState(
     string ActionId,
     string Status,
     string PerformedBy,
@@ -71,7 +71,7 @@ public sealed record SpiderActionExecutionState(
     string? Notes = null);
 
 [Obsolete("Use Chummer.Run.Contracts.Spider.PolicyDecision.")]
-public sealed record PolicyDecision(
+internal sealed record PolicyDecision(
     string SessionId,
     string Action,
     InterruptionLevel InterruptionLevel,
@@ -87,7 +87,7 @@ public sealed record PolicyDecision(
     SpiderDeepAnalysis? DeepAnalysis = null);
 
 [Obsolete("Use Chummer.Run.Contracts.Spider.SpiderTacticalCard.")]
-public sealed record SpiderTacticalCard(
+internal sealed record SpiderTacticalCard(
     string CardId,
     string SessionId,
     string SceneId,
@@ -106,7 +106,7 @@ public sealed record SpiderTacticalCard(
     DateTimeOffset? StaleAfterUtc = null);
 
 [Obsolete("Use Chummer.Run.Contracts.Spider.DeliveryOutboxMessage.")]
-public sealed record DeliveryOutboxMessage(
+internal sealed record DeliveryOutboxMessage(
     string Id,
     string SessionId,
     string SceneId,
@@ -123,7 +123,7 @@ public sealed record DeliveryOutboxMessage(
     SpiderTacticalCard? Card = null);
 
 [Obsolete("Use Chummer.Run.Contracts.Spider.DeliveryOutboxCreateRequest.")]
-public sealed record DeliveryOutboxCreateRequest(
+internal sealed record DeliveryOutboxCreateRequest(
     string SessionId,
     string SceneId,
     string SceneRevision,
@@ -139,7 +139,7 @@ public sealed record DeliveryOutboxCreateRequest(
     SpiderTacticalCard? Card = null);
 
 [Obsolete("Use Chummer.Run.Contracts.Spider.SpiderActionExecuteRequest.")]
-public sealed record SpiderActionExecuteRequest(
+internal sealed record SpiderActionExecuteRequest(
     string SessionId,
     string SceneId,
     string SceneRevision,
@@ -148,7 +148,7 @@ public sealed record SpiderActionExecuteRequest(
     string? Notes = null);
 
 [Obsolete("Use Chummer.Run.Contracts.Spider.SpiderActionExecutionResult.")]
-public sealed record SpiderActionExecutionResult(
+internal sealed record SpiderActionExecutionResult(
     string MessageId,
     string ActionId,
     string Outcome,

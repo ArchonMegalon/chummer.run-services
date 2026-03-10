@@ -17,7 +17,7 @@ using RunGatewayContracts = Chummer.Run.Contracts.Gateway;
 using RunMemoryContracts = Chummer.Run.Contracts.Memory;
 using RunRelayContracts = Chummer.Run.Contracts.Relay;
 using RunSpiderContracts = Chummer.Run.Contracts.Spider;
-using RunAiContracts = Chummer.Run.Contracts.AI;
+using RunAiContracts = Chummer.Run.AI.Compatibility;
 
 namespace RunServicesVerification;
 

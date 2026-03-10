@@ -1,10 +1,10 @@
 using Chummer.Media.Contracts;
 using Chummer.Run.Contracts.Media;
 
-namespace Chummer.Run.Contracts.AI;
+namespace Chummer.Run.AI.Compatibility;
 
 [Obsolete("Use Chummer.Run.Contracts.Media.PortraitForgeRequest.")]
-public sealed record PortraitForgeRequest(
+internal sealed record PortraitForgeRequest(
     string EntityId,
     string Style,
     string? Notes = null,
@@ -12,7 +12,7 @@ public sealed record PortraitForgeRequest(
     string? RerollOfPortraitId = null);
 
 [Obsolete("Use Chummer.Run.Contracts.Media.PortraitVariant.")]
-public sealed record PortraitVariant(
+internal sealed record PortraitVariant(
     string Variant,
     string JobId,
     string? AssetId,
@@ -23,7 +23,7 @@ public sealed record PortraitVariant(
     bool IsCanonical = false);
 
 [Obsolete("Use Chummer.Run.Contracts.Media.PortraitReviewRecord.")]
-public sealed record PortraitReviewRecord(
+internal sealed record PortraitReviewRecord(
     string Action,
     string Variant,
     string? AssetId,
@@ -34,14 +34,14 @@ public sealed record PortraitReviewRecord(
     string? ResultingCanonicalPortraitId = null);
 
 [Obsolete("Use Chummer.Run.Contracts.Media.PortraitApprovalRequest.")]
-public sealed record PortraitApprovalRequest(
+internal sealed record PortraitApprovalRequest(
     string Variant,
     string ApprovedBy,
     string? Notes = null,
     bool PinCanonical = true);
 
 [Obsolete("Use Chummer.Run.Contracts.Media.PortraitForgeResult.")]
-public sealed record PortraitForgeResult(
+internal sealed record PortraitForgeResult(
     string PortraitDraftId,
     string PortraitIdentityId,
     string EntityId,
@@ -57,14 +57,14 @@ public sealed record PortraitForgeResult(
     IReadOnlyList<PortraitReviewRecord>? ReviewHistory = null);
 
 [Obsolete("Use Chummer.Media.Contracts.AssetStorageClass.")]
-public enum AssetStorageClass
+internal enum AssetStorageClass
 {
     ObjectStorage,
     LongTermObjectStorage
 }
 
 [Obsolete("Use Chummer.Media.Contracts.AssetApprovalState.")]
-public enum AssetApprovalState
+internal enum AssetApprovalState
 {
     Draft,
     Approved,
@@ -72,7 +72,7 @@ public enum AssetApprovalState
 }
 
 [Obsolete("Use Chummer.Media.Contracts.AssetRetentionState.")]
-public enum AssetRetentionState
+internal enum AssetRetentionState
 {
     CacheOnly,
     ApprovalPending,
@@ -83,7 +83,7 @@ public enum AssetRetentionState
 }
 
 [Obsolete("Use Chummer.Media.Contracts.AssetLifecyclePolicy.")]
-public sealed record AssetLifecyclePolicy(
+internal sealed record AssetLifecyclePolicy(
     TimeSpan CacheTtl,
     bool LongTermCache,
     int MaxBytes,
@@ -93,7 +93,7 @@ public sealed record AssetLifecyclePolicy(
     bool AllowPersistentPinning = true);
 
 [Obsolete("Use Chummer.Media.Contracts.AssetCatalogItem.")]
-public sealed record AssetCatalogItem(
+internal sealed record AssetCatalogItem(
     string AssetId,
     string Url,
     string Category,
@@ -112,7 +112,7 @@ public sealed record AssetCatalogItem(
     DateTimeOffset? ApprovedAtUtc = null);
 
 [Obsolete("Use Chummer.Media.Contracts.AssetRenderResult.")]
-public sealed record AssetRenderResult(
+internal sealed record AssetRenderResult(
     string AssetId,
     string Url,
     AssetLifecyclePolicy? Policy = null,
@@ -123,20 +123,20 @@ public sealed record AssetRenderResult(
     bool CacheReused = false);
 
 [Obsolete("Use Chummer.Media.Contracts.AssetLifecycleMutationRequest.")]
-public sealed record AssetLifecycleMutationRequest(
+internal sealed record AssetLifecycleMutationRequest(
     AssetApprovalState? ApprovalState = null,
     bool? Pin = null,
     bool? Persist = null,
     string? Reason = null);
 
 [Obsolete("Use Chummer.Media.Contracts.AssetLifecycleSweepResult.")]
-public sealed record AssetLifecycleSweepResult(
+internal sealed record AssetLifecycleSweepResult(
     int ExpiredAssetCount,
     int ActiveAssetCount,
     DateTimeOffset SweptAtUtc);
 
 [Obsolete("Use Chummer.Media.Contracts.MediaRenderJobType.")]
-public enum MediaRenderJobType
+internal enum MediaRenderJobType
 {
     PortraitImageVariant,
     NarrativeBriefVideo,
@@ -149,7 +149,7 @@ public enum MediaRenderJobType
 }
 
 [Obsolete("Use Chummer.Media.Contracts.MediaRenderJobState.")]
-public enum MediaRenderJobState
+internal enum MediaRenderJobState
 {
     Queued,
     Running,
@@ -159,7 +159,7 @@ public enum MediaRenderJobState
 }
 
 [Obsolete("Use Chummer.Media.Contracts.MediaRenderJobEnqueueRequest.")]
-public sealed record MediaRenderJobEnqueueRequest(
+internal sealed record MediaRenderJobEnqueueRequest(
     MediaRenderJobType JobType,
     string DeduplicationKey,
     string Category,
@@ -172,7 +172,7 @@ public sealed record MediaRenderJobEnqueueRequest(
     bool AllowPersistentPinning = true);
 
 [Obsolete("Use Chummer.Media.Contracts.MediaRenderJobStatus.")]
-public sealed record MediaRenderJobStatus(
+internal sealed record MediaRenderJobStatus(
     string JobId,
     MediaRenderJobType JobType,
     MediaRenderJobState State,
@@ -184,7 +184,7 @@ public sealed record MediaRenderJobStatus(
     string? Error);
 
 [Obsolete("Use Chummer.Run.Contracts.Media.PacketFactoryRequest.")]
-public sealed record PacketFactoryRequest(
+internal sealed record PacketFactoryRequest(
     string Title,
     string Subject,
     string? SceneId = null,
@@ -192,7 +192,7 @@ public sealed record PacketFactoryRequest(
     IReadOnlyList<PacketAttachmentRequest>? Attachments = null);
 
 [Obsolete("Use Chummer.Run.Contracts.Media.PacketArtifactRole.")]
-public enum PacketArtifactRole
+internal enum PacketArtifactRole
 {
     Preview,
     Pdf,
@@ -200,7 +200,7 @@ public enum PacketArtifactRole
 }
 
 [Obsolete("Use Chummer.Run.Contracts.Media.PacketAttachmentTargetKind.")]
-public enum PacketAttachmentTargetKind
+internal enum PacketAttachmentTargetKind
 {
     Campaign,
     Message,
@@ -208,7 +208,7 @@ public enum PacketAttachmentTargetKind
 }
 
 [Obsolete("Use Chummer.Run.Contracts.Media.PacketArtifactHandle.")]
-public sealed record PacketArtifactHandle(
+internal sealed record PacketArtifactHandle(
     PacketArtifactRole Role,
     string Category,
     string JobId,
@@ -217,17 +217,17 @@ public sealed record PacketArtifactHandle(
     TimeSpan? CacheTtl = null);
 
 [Obsolete("Use Chummer.Run.Contracts.Media.PacketAttachmentRequest.")]
-public sealed record PacketAttachmentRequest(
+internal sealed record PacketAttachmentRequest(
     PacketAttachmentTargetKind TargetKind,
     string TargetId,
     string? TargetLabel = null);
 
 [Obsolete("Use Chummer.Run.Contracts.Media.PacketAttachmentBatchRequest.")]
-public sealed record PacketAttachmentBatchRequest(
+internal sealed record PacketAttachmentBatchRequest(
     IReadOnlyList<PacketAttachmentRequest> Attachments);
 
 [Obsolete("Use Chummer.Run.Contracts.Media.PacketAttachmentRecord.")]
-public sealed record PacketAttachmentRecord(
+internal sealed record PacketAttachmentRecord(
     string AttachmentId,
     string PacketId,
     PacketAttachmentTargetKind TargetKind,
@@ -237,7 +237,7 @@ public sealed record PacketAttachmentRecord(
     IReadOnlyList<PacketArtifactHandle> Artifacts);
 
 [Obsolete("Use Chummer.Run.Contracts.Media.PacketFactoryResult.")]
-public sealed record PacketFactoryResult(
+internal sealed record PacketFactoryResult(
     string PacketId,
     string Title,
     string Subject,
@@ -250,21 +250,21 @@ public sealed record PacketFactoryResult(
     IReadOnlyList<string>? Evidence = null);
 
 [Obsolete("Use Chummer.Run.Contracts.Media.RouteCinemaRequest.")]
-public sealed record RouteCinemaRequest(
+internal sealed record RouteCinemaRequest(
     string CampaignId,
     string SourceNode,
     string TargetNode,
     string SceneContext);
 
 [Obsolete("Use Chummer.Run.Contracts.Media.RouteCinemaArtifactRole.")]
-public enum RouteCinemaArtifactRole
+internal enum RouteCinemaArtifactRole
 {
     Preview,
     Video
 }
 
 [Obsolete("Use Chummer.Run.Contracts.Media.RouteCinemaArtifactHandle.")]
-public sealed record RouteCinemaArtifactHandle(
+internal sealed record RouteCinemaArtifactHandle(
     RouteCinemaArtifactRole Role,
     string Category,
     string JobId,
@@ -273,7 +273,7 @@ public sealed record RouteCinemaArtifactHandle(
     TimeSpan? CacheTtl = null);
 
 [Obsolete("Use Chummer.Run.Contracts.Media.RouteCinemaResult.")]
-public sealed record RouteCinemaResult(
+internal sealed record RouteCinemaResult(
     string RouteCinemaId,
     string CampaignId,
     string SourceNode,
@@ -298,21 +298,21 @@ public sealed record RouteCinemaResult(
     TimeSpan? CacheTtl);
 
 [Obsolete("Use Chummer.Run.Contracts.Media.NewsItem.")]
-public sealed record NewsItem(
+internal sealed record NewsItem(
     string Title,
     string Source,
     string Summary,
     string Url);
 
 [Obsolete("Use Chummer.Run.Contracts.Media.NewsFact.")]
-public sealed record NewsFact(
+internal sealed record NewsFact(
     string FactId,
     string Category,
     string Summary,
     IReadOnlyList<SessionMemoryEvidence> Evidence);
 
 [Obsolete("Use Chummer.Run.Contracts.Media.NewsBriefRequest.")]
-public sealed record NewsBriefRequest(
+internal sealed record NewsBriefRequest(
     string CampaignId,
     string? SessionId = null,
     string? SceneId = null,
@@ -325,7 +325,7 @@ public sealed record NewsBriefRequest(
     bool IncludeVideo = true);
 
 [Obsolete("Use Chummer.Run.Contracts.Media.NewsBriefResult.")]
-public sealed record NewsBriefResult(
+internal sealed record NewsBriefResult(
     string NewsBriefId,
     string CampaignId,
     string? SessionId,
@@ -348,7 +348,7 @@ public sealed record NewsBriefResult(
     MediaRenderJobState? VideoJobState = null);
 
 [Obsolete("Use Chummer.Run.Contracts.Media.NewsBriefDeliveryRequest.")]
-public sealed record NewsBriefDeliveryRequest(
+internal sealed record NewsBriefDeliveryRequest(
     string SessionId,
     string SceneId,
     string SceneRevision,
@@ -359,7 +359,7 @@ public sealed record NewsBriefDeliveryRequest(
     string? Notes = null);
 
 [Obsolete("Use Chummer.Run.Contracts.Media.NewsBriefDeliveryResult.")]
-public sealed record NewsBriefDeliveryResult(
+internal sealed record NewsBriefDeliveryResult(
     string NewsBriefId,
     string Outcome,
     string ApprovalState,
@@ -367,7 +367,7 @@ public sealed record NewsBriefDeliveryResult(
     IReadOnlyList<DeliveryOutboxMessage> Messages);
 
 [Obsolete("Use Chummer.Run.Contracts.Media.ShadowfeedRequest.")]
-public sealed record ShadowfeedRequest(
+internal sealed record ShadowfeedRequest(
     string CampaignId,
     string SceneId,
     string? Region,
@@ -376,7 +376,7 @@ public sealed record ShadowfeedRequest(
     string? PersonaStyle = null);
 
 [Obsolete("Use Chummer.Run.Contracts.Media.ShadowfeedResult.")]
-public sealed record ShadowfeedResult(
+internal sealed record ShadowfeedResult(
     string CampaignId,
     string SceneId,
     string Region,
@@ -388,7 +388,7 @@ public sealed record ShadowfeedResult(
     string? ApprovedPayloadAssetId);
 
 [Obsolete("Use Chummer.Run.Contracts.Media.NpcVideoMessageRequest.")]
-public sealed record NpcVideoMessageRequest(
+internal sealed record NpcVideoMessageRequest(
     string SessionId,
     string SceneId,
     string NpcId,
@@ -396,7 +396,7 @@ public sealed record NpcVideoMessageRequest(
     string? Style = null);
 
 [Obsolete("Use Chummer.Run.Contracts.Media.NpcVideoMessageResult.")]
-public sealed record NpcVideoMessageResult(
+internal sealed record NpcVideoMessageResult(
     string MessageId,
     string SessionId,
     string SceneId,
@@ -415,7 +415,7 @@ public sealed record NpcVideoMessageResult(
     DateTimeOffset? ExpiresAtUtc);
 
 [Obsolete("Use Chummer.Run.Contracts.Media.NpcVideoMessagePublishRequest.")]
-public sealed record NpcVideoMessagePublishRequest(
+internal sealed record NpcVideoMessagePublishRequest(
     string SessionId,
     string SceneId,
     string SceneRevision,
@@ -426,7 +426,7 @@ public sealed record NpcVideoMessagePublishRequest(
     string? Notes = null);
 
 [Obsolete("Use Chummer.Run.Contracts.Media.NpcVideoMessagePublishResult.")]
-public sealed record NpcVideoMessagePublishResult(
+internal sealed record NpcVideoMessagePublishResult(
     string MessageId,
     string Outcome,
     string ApprovalState,

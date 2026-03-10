@@ -1,7 +1,7 @@
-namespace Chummer.Run.Contracts.AI;
+namespace Chummer.Run.AI.Compatibility;
 
 [Obsolete("Use Chummer.Run.Contracts.Gateway.AiProvider.")]
-public enum AiProvider
+internal enum AiProvider
 {
     AiMagicx,
     OneMinAi,
@@ -13,7 +13,7 @@ public enum AiProvider
 }
 
 [Obsolete("Use Chummer.Run.Contracts.Gateway.PromptGroundingKind.")]
-public enum PromptGroundingKind
+internal enum PromptGroundingKind
 {
     None,
     RuntimeFacts,
@@ -23,7 +23,7 @@ public enum PromptGroundingKind
 }
 
 [Obsolete("Use Chummer.Run.Contracts.Gateway.ProviderRouteRequest.")]
-public sealed record ProviderRouteRequest(
+internal sealed record ProviderRouteRequest(
     string Purpose,
     string Prompt,
     bool StructuredOutput,
@@ -35,7 +35,7 @@ public sealed record ProviderRouteRequest(
     AiProvider? RequiredProvider = null);
 
 [Obsolete("Use Chummer.Run.Contracts.Gateway.ProviderRouteDecision.")]
-public sealed record ProviderRouteDecision(
+internal sealed record ProviderRouteDecision(
     AiProvider Provider,
     string Reason,
     bool FallbackUsed,
@@ -46,7 +46,7 @@ public sealed record ProviderRouteDecision(
     string Policy);
 
 [Obsolete("Use Chummer.Run.Contracts.Gateway.GatewayExecutionResult.")]
-public sealed record GatewayExecutionResult(
+internal sealed record GatewayExecutionResult(
     string RequestId,
     AiProvider Provider,
     string Output,
@@ -54,7 +54,7 @@ public sealed record GatewayExecutionResult(
     DateTimeOffset ExecutedAtUtc);
 
 [Obsolete("Use Chummer.Run.Contracts.Gateway.GatewayInvocation.")]
-public sealed record GatewayInvocation(
+internal sealed record GatewayInvocation(
     ProviderRouteRequest Request,
     ProviderRouteDecision Decision,
     string? Output,
@@ -63,14 +63,14 @@ public sealed record GatewayInvocation(
     PromptRenderResult? Prompt = null);
 
 [Obsolete("Use Chummer.Run.Contracts.Gateway.ProviderDescriptor.")]
-public sealed record ProviderDescriptor(
+internal sealed record ProviderDescriptor(
     string Id,
     string DisplayName,
     bool Enabled,
     bool PrimaryForTooling);
 
 [Obsolete("Use Chummer.Run.Contracts.Gateway.PromptTemplate.")]
-public sealed record PromptTemplate(
+internal sealed record PromptTemplate(
     string Name,
     string Version,
     string Persona,
@@ -82,7 +82,7 @@ public sealed record PromptTemplate(
     IReadOnlyList<string>? Tags = null);
 
 [Obsolete("Use Chummer.Run.Contracts.Gateway.PromptGroundingContext.")]
-public sealed record PromptGroundingContext(
+internal sealed record PromptGroundingContext(
     string? RuntimeFingerprint = null,
     IReadOnlyList<string>? PackProfileIds = null,
     IReadOnlyList<string>? EvidencePointers = null,
@@ -90,7 +90,7 @@ public sealed record PromptGroundingContext(
     string? SceneId = null);
 
 [Obsolete("Use Chummer.Run.Contracts.Gateway.PromptLineage.")]
-public sealed record PromptLineage(
+internal sealed record PromptLineage(
     string TemplateName,
     string TemplateVersion,
     string Feature,
@@ -103,7 +103,7 @@ public sealed record PromptLineage(
     IReadOnlyList<string> Tags);
 
 [Obsolete("Use Chummer.Run.Contracts.Gateway.PromptRenderRequest.")]
-public sealed record PromptRenderRequest(
+internal sealed record PromptRenderRequest(
     string TemplateName,
     string Inputs,
     string Version = "latest",
@@ -111,7 +111,7 @@ public sealed record PromptRenderRequest(
     string? EvaluationLabel = null);
 
 [Obsolete("Use Chummer.Run.Contracts.Gateway.PromptRenderResult.")]
-public sealed record PromptRenderResult(
+internal sealed record PromptRenderResult(
     string TemplateName,
     string Version,
     string RenderedText,
@@ -120,40 +120,40 @@ public sealed record PromptRenderResult(
     IReadOnlyList<string> UnresolvedPlaceholders);
 
 [Obsolete("Use Chummer.Run.Contracts.Gateway.ConversationAppendRequest.")]
-public sealed record ConversationAppendRequest(
+internal sealed record ConversationAppendRequest(
     string Role,
     string Content);
 
 [Obsolete("Use Chummer.Run.Contracts.Gateway.ConversationTurn.")]
-public sealed record ConversationTurn(
+internal sealed record ConversationTurn(
     string Role,
     string Content,
     DateTimeOffset AtUtc);
 
 [Obsolete("Use Chummer.Run.Contracts.Gateway.ConversationAppendResult.")]
-public sealed record ConversationAppendResult(
+internal sealed record ConversationAppendResult(
     string SessionId,
     int TotalTurns);
 
 [Obsolete("Use Chummer.Run.Contracts.Gateway.BudgetLimit.")]
-public sealed record BudgetLimit(
+internal sealed record BudgetLimit(
     int TokensPerMinute,
     int RequestsPerMinute,
     int ConcurrentCap);
 
 [Obsolete("Use Chummer.Run.Contracts.Gateway.BudgetCheckRequest.")]
-public sealed record BudgetCheckRequest(
+internal sealed record BudgetCheckRequest(
     string SessionId,
     int EstimatedTokens,
     AiProvider Provider);
 
 [Obsolete("Use Chummer.Run.Contracts.Gateway.BudgetCheckResult.")]
-public sealed record BudgetCheckResult(
+internal sealed record BudgetCheckResult(
     bool Allowed,
     string? RejectedReason);
 
 [Obsolete("Use Chummer.Run.Contracts.Gateway.EvaluationRequest.")]
-public sealed record EvaluationRequest(
+internal sealed record EvaluationRequest(
     string RequestId,
     string Provider,
     string Prompt,
@@ -165,7 +165,7 @@ public sealed record EvaluationRequest(
     string Evaluator = "human");
 
 [Obsolete("Use Chummer.Run.Contracts.Gateway.EvaluationResult.")]
-public sealed record EvaluationResult(
+internal sealed record EvaluationResult(
     string RequestId,
     bool Accepted,
     IReadOnlyList<string> Flags,
@@ -174,7 +174,7 @@ public sealed record EvaluationResult(
     string Evaluator = "human");
 
 [Obsolete("Use Chummer.Run.Contracts.Gateway.PromptEvaluationCase.")]
-public sealed record PromptEvaluationCase(
+internal sealed record PromptEvaluationCase(
     string CaseId,
     string Label,
     string TemplateName,
@@ -184,7 +184,7 @@ public sealed record PromptEvaluationCase(
     PromptGroundingContext? GroundingContext = null);
 
 [Obsolete("Use Chummer.Run.Contracts.Gateway.PromptEvaluationRunRequest.")]
-public sealed record PromptEvaluationRunRequest(
+internal sealed record PromptEvaluationRunRequest(
     string SuiteId,
     string TemplateName,
     string Version = "latest",
@@ -194,7 +194,7 @@ public sealed record PromptEvaluationRunRequest(
     IReadOnlyList<PromptEvaluationCase>? Cases = null);
 
 [Obsolete("Use Chummer.Run.Contracts.Gateway.PromptEvaluationCaseResult.")]
-public sealed record PromptEvaluationCaseResult(
+internal sealed record PromptEvaluationCaseResult(
     string CaseId,
     string Label,
     bool Passed,
@@ -204,7 +204,7 @@ public sealed record PromptEvaluationCaseResult(
     IReadOnlyList<string> MissingSignals);
 
 [Obsolete("Use Chummer.Run.Contracts.Gateway.PromptEvaluationRunResult.")]
-public sealed record PromptEvaluationRunResult(
+internal sealed record PromptEvaluationRunResult(
     string RunId,
     string SuiteId,
     string TemplateName,
@@ -216,7 +216,7 @@ public sealed record PromptEvaluationRunResult(
     IReadOnlyList<PromptEvaluationCaseResult> Cases);
 
 [Obsolete("Use Chummer.Run.Contracts.Gateway.GatewayStatus.")]
-public sealed record GatewayStatus(
+internal sealed record GatewayStatus(
     bool Enabled,
     bool DryRunOnly,
     int ActiveConversations,
@@ -226,7 +226,7 @@ public sealed record GatewayStatus(
     DateTimeOffset UtcNow);
 
 [Obsolete("Use Chummer.Run.Contracts.Gateway.GatewayBudgetStatus.")]
-public sealed record GatewayBudgetStatus(
+internal sealed record GatewayBudgetStatus(
     string RouteType,
     string SessionId,
     int MonthlyAllowance,
@@ -237,14 +237,14 @@ public sealed record GatewayBudgetStatus(
     bool OverBurst);
 
 [Obsolete("Use Chummer.Run.Contracts.Gateway.GatewayRoutePreview.")]
-public sealed record GatewayRoutePreview(
+internal sealed record GatewayRoutePreview(
     ProviderRouteRequest Request,
     ProviderRouteDecision Decision,
     bool EstimatedAllowed,
     string Reason);
 
 [Obsolete("Use Chummer.Run.Contracts.Gateway.GatewayConversationRequest.")]
-public sealed record GatewayConversationRequest(
+internal sealed record GatewayConversationRequest(
     string SessionId,
     string RouteType,
     string Prompt,
@@ -253,7 +253,7 @@ public sealed record GatewayConversationRequest(
     int MaxTokens = 600);
 
 [Obsolete("Use Chummer.Run.Contracts.Gateway.GatewayConversationResult.")]
-public sealed record GatewayConversationResult(
+internal sealed record GatewayConversationResult(
     string SessionId,
     string RouteType,
     string RouteDecisionProvider,

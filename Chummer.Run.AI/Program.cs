@@ -74,8 +74,8 @@ builder.Services.AddSingleton<INewspaperHtmlRenderer, NewspaperHtmlRenderer>();
 builder.Services.AddSingleton<INewspaperRenderService, NewspaperRenderService>();
 builder.Services.AddSingleton<CanonicalTranscriptionProvider, LocalTranscriptionProvider>();
 #pragma warning disable CS0618
-builder.Services.AddSingleton<Chummer.Run.Contracts.AI.ITranscriptionProvider>(sp =>
-    new Chummer.Run.Contracts.AI.LegacyTranscriptionProviderAdapter(sp.GetRequiredService<CanonicalTranscriptionProvider>()));
+builder.Services.AddSingleton<Chummer.Run.AI.Compatibility.ITranscriptionProvider>(sp =>
+    new Chummer.Run.AI.Compatibility.LegacyTranscriptionProviderAdapter(sp.GetRequiredService<CanonicalTranscriptionProvider>()));
 #pragma warning restore CS0618
 
 builder.Services.AddHttpClient(GatewayProviderClientNames.BrowserAct, client =>

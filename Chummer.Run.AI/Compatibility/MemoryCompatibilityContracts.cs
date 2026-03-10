@@ -1,7 +1,7 @@
-namespace Chummer.Run.Contracts.AI;
+namespace Chummer.Run.AI.Compatibility;
 
 [Obsolete("Use Chummer.Run.Contracts.Memory.PersonaMemoryQuery.")]
-public sealed record PersonaMemoryQuery(
+internal sealed record PersonaMemoryQuery(
     string SessionId,
     string? SceneId = null,
     int TopK = 4,
@@ -11,13 +11,13 @@ public sealed record PersonaMemoryQuery(
     IReadOnlyList<string>? SessionContext = null);
 
 [Obsolete("Use Chummer.Run.Contracts.Memory.PersonaMemoryItem.")]
-public sealed record PersonaMemoryItem(
+internal sealed record PersonaMemoryItem(
     string Key,
     string Value,
     double RelevanceScore);
 
 [Obsolete("Use Chummer.Run.Contracts.Memory.SessionMemoryDraftRequest.")]
-public sealed record SessionMemoryDraftRequest(
+internal sealed record SessionMemoryDraftRequest(
     string SessionId,
     string? SceneId = null,
     string? Notes = null,
@@ -25,13 +25,13 @@ public sealed record SessionMemoryDraftRequest(
     IReadOnlyList<string>? PlayerMessages = null);
 
 [Obsolete("Use Chummer.Run.Contracts.Memory.SessionMemoryEvidence.")]
-public sealed record SessionMemoryEvidence(
+internal sealed record SessionMemoryEvidence(
     string Kind,
     string Reference,
     string Detail);
 
 [Obsolete("Use Chummer.Run.Contracts.Memory.SessionRecapDraft.")]
-public sealed record SessionRecapDraft(
+internal sealed record SessionRecapDraft(
     string Title,
     string ShortText,
     string LongText,
@@ -41,7 +41,7 @@ public sealed record SessionRecapDraft(
     string ProposedCanonTarget);
 
 [Obsolete("Use Chummer.Run.Contracts.Memory.SessionUnresolvedThreadDraft.")]
-public sealed record SessionUnresolvedThreadDraft(
+internal sealed record SessionUnresolvedThreadDraft(
     string ThreadId,
     string Title,
     string Summary,
@@ -52,7 +52,7 @@ public sealed record SessionUnresolvedThreadDraft(
     string ProposedCanonTarget);
 
 [Obsolete("Use Chummer.Run.Contracts.Memory.SessionTimelineDraftEntry.")]
-public sealed record SessionTimelineDraftEntry(
+internal sealed record SessionTimelineDraftEntry(
     string EntryId,
     string Summary,
     DateTimeOffset? AtUtc,
@@ -62,7 +62,7 @@ public sealed record SessionTimelineDraftEntry(
     string ProposedCanonTarget);
 
 [Obsolete("Use Chummer.Run.Contracts.Memory.SessionRelationshipChangeDraft.")]
-public sealed record SessionRelationshipChangeDraft(
+internal sealed record SessionRelationshipChangeDraft(
     string ChangeId,
     string Summary,
     string ChangeKind,
@@ -74,7 +74,7 @@ public sealed record SessionRelationshipChangeDraft(
     string ProposedCanonTarget);
 
 [Obsolete("Use Chummer.Run.Contracts.Memory.SessionMemoryCandidateDraft.")]
-public sealed record SessionMemoryCandidateDraft(
+internal sealed record SessionMemoryCandidateDraft(
     string CandidateId,
     string Category,
     string Title,
@@ -86,7 +86,7 @@ public sealed record SessionMemoryCandidateDraft(
     string ProposedCanonTarget);
 
 [Obsolete("Use Chummer.Run.Contracts.Memory.SessionMemoryDraftResult.")]
-public sealed record SessionMemoryDraftResult(
+internal sealed record SessionMemoryDraftResult(
     string SessionId,
     string? SceneId,
     string Recap,
@@ -103,7 +103,7 @@ public sealed record SessionMemoryDraftResult(
     DateTimeOffset GeneratedAtUtc);
 
 [Obsolete("Use Chummer.Run.Contracts.Memory.PersonaMemoryCard.")]
-public sealed record PersonaMemoryCard(
+internal sealed record PersonaMemoryCard(
     string PersonaId,
     string StaticCard,
     string RelationshipState,
@@ -117,7 +117,7 @@ public sealed record PersonaMemoryCard(
     IReadOnlyList<string>? SessionContextTags = null);
 
 [Obsolete("Use Chummer.Run.Contracts.Memory.PersonaMemoryResult.")]
-public sealed record PersonaMemoryResult(
+internal sealed record PersonaMemoryResult(
     string SessionId,
     IReadOnlyList<PersonaMemoryCard> Cards,
     int Retrieved,

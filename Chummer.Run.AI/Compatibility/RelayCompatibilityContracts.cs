@@ -1,7 +1,7 @@
-namespace Chummer.Run.Contracts.AI;
+namespace Chummer.Run.AI.Compatibility;
 
 [Obsolete("Use Chummer.Run.Contracts.Relay.SessionEventEnvelope.")]
-public sealed record SessionEventEnvelope(
+internal sealed record SessionEventEnvelope(
     string SessionId,
     string SceneId,
     string EventType,
@@ -13,7 +13,7 @@ public sealed record SessionEventEnvelope(
     string ContractFamily = "session_events_vnext");
 
 [Obsolete("Use Chummer.Run.Contracts.Relay.SessionRelayConvergenceDiagnostics.")]
-public sealed record SessionRelayConvergenceDiagnostics(
+internal sealed record SessionRelayConvergenceDiagnostics(
     string ContractFamily,
     int SubmittedEvents,
     int AcceptedEvents,
@@ -25,7 +25,7 @@ public sealed record SessionRelayConvergenceDiagnostics(
     DateTimeOffset EvaluatedAtUtc);
 
 [Obsolete("Use Chummer.Run.Contracts.Relay.SessionRelayMergeResponse.")]
-public sealed record SessionRelayMergeResponse(
+internal sealed record SessionRelayMergeResponse(
     string SessionId,
     string SceneId,
     int AcceptedEvents,
@@ -36,7 +36,7 @@ public sealed record SessionRelayMergeResponse(
     SessionRelayConvergenceDiagnostics Diagnostics);
 
 [Obsolete("Use Chummer.Run.Contracts.Relay.SessionEventProjectionDto.")]
-public sealed record SessionEventProjectionDto(
+internal sealed record SessionEventProjectionDto(
     string SessionId,
     string SceneId,
     int Version,
@@ -46,7 +46,7 @@ public sealed record SessionEventProjectionDto(
     string ContractFamily = "session_events_vnext");
 
 [Obsolete("Use Chummer.Run.Contracts.Relay.SessionRuntimeBundleDto.")]
-public sealed record SessionRuntimeBundleDto(
+internal sealed record SessionRuntimeBundleDto(
     string SessionId,
     string SceneId,
     string BundleVersion,
@@ -63,7 +63,7 @@ public sealed record SessionRuntimeBundleDto(
     string RuntimeDtoKind = "session-runtime-bundle");
 
 [Obsolete("Use Chummer.Run.Contracts.Relay.SessionOverlayEventDto.")]
-public sealed record SessionOverlayEventDto(
+internal sealed record SessionOverlayEventDto(
     string SessionId,
     string SceneId,
     string EventType,
@@ -86,7 +86,7 @@ public sealed record SessionOverlayEventDto(
 }
 
 [Obsolete("Use Chummer.Run.Contracts.Relay.SessionRelayMergeResponse.")]
-public sealed record SessionRelayMergeResult(
+internal sealed record SessionRelayMergeResult(
     string SessionId,
     string SceneId,
     int AcceptedEvents,
@@ -97,7 +97,7 @@ public sealed record SessionRelayMergeResult(
     SessionRelayConvergenceDiagnostics Diagnostics);
 
 [Obsolete("Use Chummer.Run.Contracts.Relay.SessionEventProjectionDto.")]
-public sealed record SessionDeltaProjection(
+internal sealed record SessionDeltaProjection(
     string SessionId,
     string SceneId,
     int Version,
@@ -107,7 +107,7 @@ public sealed record SessionDeltaProjection(
     string ContractFamily = "session_events_vnext");
 
 [Obsolete("Use Chummer.Run.Contracts.Relay.SessionRuntimeBundleDto.")]
-public sealed record SessionRuntimeBundleResponse(
+internal sealed record SessionRuntimeBundleResponse(
     string SessionId,
     string SceneId,
     string BundleVersion,

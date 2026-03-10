@@ -1,5 +1,5 @@
 using Chummer.Run.AI.Services.Session;
-using RunAiContracts = Chummer.Run.Contracts.AI;
+using RunAiContracts = Chummer.Run.AI.Compatibility;
 
 namespace RunServicesVerification;
 

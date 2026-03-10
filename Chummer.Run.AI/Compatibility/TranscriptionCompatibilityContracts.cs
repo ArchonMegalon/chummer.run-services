@@ -2,29 +2,29 @@ using System.ComponentModel.DataAnnotations;
 using CanonicalTranscriptionProvider = Chummer.Run.Contracts.Transcription.ITranscriptionProvider;
 using CanonicalTranscriptionRequest = Chummer.Run.Contracts.Transcription.TranscriptionRequest;
 
-namespace Chummer.Run.Contracts.AI;
+namespace Chummer.Run.AI.Compatibility;
 
 [Obsolete("Use Chummer.Run.Contracts.Transcription.TranscriptionRequest.")]
-public sealed record TranscriptionRequest(
+internal sealed record TranscriptionRequest(
     [property: Required(AllowEmptyStrings = false), StringLength(2048)] string Source,
     string? MimeType,
     string? LanguageHint,
     bool PreserveSpeakerTurns);
 
 [Obsolete("Use Chummer.Run.Contracts.Transcription.TranscriptionWarning.")]
-public sealed record TranscriptionWarning(
+internal sealed record TranscriptionWarning(
     string Code,
     string Message);
 
 [Obsolete("Use Chummer.Run.Contracts.Transcription.TranscriptionResult.")]
-public sealed record TranscriptionResult(
+internal sealed record TranscriptionResult(
     bool Accepted,
     string Transcript,
     double Confidence,
     IReadOnlyList<TranscriptionWarning> Warnings);
 
 [Obsolete("Use Chummer.Run.Contracts.Transcription.ITranscriptionProvider through LegacyTranscriptionProviderAdapter when a legacy AI namespace dependency still exists.")]
-public interface ITranscriptionProvider
+internal interface ITranscriptionProvider
 {
     Task<TranscriptionResult> TranscribeAsync(
         TranscriptionRequest request,
@@ -32,7 +32,7 @@ public interface ITranscriptionProvider
 }
 
 #pragma warning disable CS0618
-public sealed class LegacyTranscriptionProviderAdapter : ITranscriptionProvider
+internal sealed class LegacyTranscriptionProviderAdapter : ITranscriptionProvider
 {
     private readonly CanonicalTranscriptionProvider _inner;
 

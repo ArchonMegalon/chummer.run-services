@@ -1,14 +1,14 @@
-namespace Chummer.Run.Contracts.AI;
+namespace Chummer.Run.AI.Compatibility;
 
 [Obsolete("Use Chummer.Run.Contracts.Registry.HubArtifactCreateRequest.")]
-public sealed record HubProjectRequest(
+internal sealed record HubProjectRequest(
     string Name,
     string Type,
     string Version,
     string Owner);
 
 [Obsolete("Use Chummer.Run.Contracts.Registry.HubArtifactMetadata or Chummer.Run.Contracts.Registry.RegistryProjectionResponse.")]
-public sealed record HubArtifactResponse(
+internal sealed record HubArtifactResponse(
     string Id,
     string Name,
     string Type,
@@ -16,20 +16,20 @@ public sealed record HubArtifactResponse(
     string State);
 
 [Obsolete("Use Chummer.Run.Contracts.Registry.HubInstallEvent.")]
-public sealed record HubInstallEvent(
+internal sealed record HubInstallEvent(
     string ArtifactId,
     string UserId,
     DateTimeOffset InstalledAtUtc,
     bool ActiveRuntimeRef);
 
 [Obsolete("Use Chummer.Run.Contracts.Registry.HubReviewRequest.")]
-public sealed record HubReviewRequest(
+internal sealed record HubReviewRequest(
     string ArtifactId,
     int Score,
     string? Comment = null);
 
 [Obsolete("Use Chummer.Run.Contracts.Registry.HubReviewResponse.")]
-public sealed record HubReviewResponse(
+internal sealed record HubReviewResponse(
     string ArtifactId,
     double AverageScore,
     int ReviewCount);
