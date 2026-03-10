@@ -6,6 +6,7 @@ using Chummer.Run.AI.Services.Newspaper;
 using Chummer.Run.AI.Services.Ops;
 using Chummer.Run.AI.Services.Session;
 using Chummer.Run.AI.Services.Spider;
+using Chummer.Run.AI.Services.Transcription;
 using Chummer.Run.AI.Controllers;
 using Chummer.Run.Api.Controllers;
 using Chummer.Run.Api.Services;
@@ -57,8 +58,10 @@ using PacketFactoryRequest = Chummer.Run.Contracts.Media.PacketFactoryRequest;
 using PortraitApprovalRequest = Chummer.Run.Contracts.Media.PortraitApprovalRequest;
 using PortraitForgeRequest = Chummer.Run.Contracts.Media.PortraitForgeRequest;
 using RouteCinemaRequest = Chummer.Run.Contracts.Media.RouteCinemaRequest;
+using RunMemoryIngestionRequest = Chummer.Run.Contracts.Memory.SessionMemoryIngestionRequest;
 using RegistryHubInstallEvent = Chummer.Run.Contracts.Registry.HubInstallEvent;
 using RegistryHubReviewRequest = Chummer.Run.Contracts.Registry.HubReviewRequest;
+using TranscriptionRequest = Chummer.Run.Contracts.Transcription.TranscriptionRequest;
 
 await VerifyPublicationWorkflowAsync();
 VerifyPublicationControllerHardening();
@@ -737,6 +740,7 @@ async Task VerifySessionWorkflowAsync()
     var ledger = new SessionLedgerService();
     var runtimeBundles = new SessionRuntimeBundleService(ledger);
     var memory = new SessionMemoryService(ledger);
+    var memoryIngestion = new SessionMemoryIngestionService(memory, new LocalTranscriptionProvider());
     var now = DateTimeOffset.UtcNow;
 
     var merge = await ledger.MergeEventsAsync(new[]
@@ -803,6 +807,23 @@ async Task VerifySessionWorkflowAsync()
     Assert(draft.ProposedCanonTargets.Contains("canon.unresolved-thread.v1"), "session memory drafts should advertise unresolved-thread canon write-back targets");
     Assert(draft.ProposedCanonTargets.Contains("canon.relationship-change.v1"), "session memory drafts should advertise relationship-change canon write-back targets");
     Assert(draft.ProposedCanonTargets.Contains("canon.memory-candidate.v1"), "session memory drafts should advertise memory-candidate canon write-back targets");
+
+    var ingested = await memoryIngestion.IngestAsync(new RunMemoryIngestionRequest(
+        CampaignId: "campaign_demo",
+        PrincipalId: "gm.demo",
+        SessionId: "session_demo",
+        SceneId: "scene_01",
+        Notes: "ingest through transcription seam",
+        Transcription: new TranscriptionRequest(
+            Source: "GM: unresolved lead remains open",
+            MimeType: "text/plain",
+            LanguageHint: "en",
+            PreserveSpeakerTurns: true)));
+
+    Assert(ingested.CampaignId == "campaign_demo", "session memory ingestion should preserve campaign scope");
+    Assert(ingested.PrincipalId == "gm.demo", "session memory ingestion should preserve principal scope");
+    Assert(ingested.Transcription.Accepted, "session memory ingestion should call the transcription provider seam");
+    Assert(ingested.Draft.TimelineEntries.Any(entry => entry.SourceKind == "transcript"), "session memory ingestion should feed transcript lines into draft outputs");
 }
 
 void VerifySpiderWorkflow()

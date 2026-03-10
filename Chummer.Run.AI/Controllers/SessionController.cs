@@ -1,5 +1,6 @@
 using Chummer.Run.AI.Services.Session;
 using Microsoft.AspNetCore.Mvc;
+using RunMemoryContracts = Chummer.Run.Contracts.Memory;
 
 namespace Chummer.Run.AI.Controllers;
 
@@ -9,15 +10,18 @@ public sealed class SessionController : ControllerBase
 {
     private readonly ISessionLedgerService _ledgerService;
     private readonly ISessionMemoryService _memoryService;
+    private readonly ISessionMemoryIngestionService _memoryIngestionService;
     private readonly ISessionRuntimeBundleService _runtimeBundleService;
 
     public SessionController(
         ISessionLedgerService ledgerService,
         ISessionMemoryService memoryService,
+        ISessionMemoryIngestionService memoryIngestionService,
         ISessionRuntimeBundleService runtimeBundleService)
     {
         _ledgerService = ledgerService;
         _memoryService = memoryService;
+        _memoryIngestionService = memoryIngestionService;
         _runtimeBundleService = runtimeBundleService;
     }
 
@@ -56,6 +60,27 @@ public sealed class SessionController : ControllerBase
         }
 
         return Ok(_memoryService.Draft(request, request.SceneId));
+    }
+
+    [HttpPost("memory/ingest-transcript")]
+    [ProducesResponseType<RunMemoryContracts.SessionMemoryIngestionResult>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<RunMemoryContracts.SessionMemoryIngestionResult>> IngestTranscript(
+        [FromBody] RunMemoryContracts.SessionMemoryIngestionRequest? request,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+        {
+            return BadRequest("request is required.");
+        }
+
+        try
+        {
+            return Ok(await _memoryIngestionService.IngestAsync(request, cancellationToken));
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(ex.Message);
+        }
     }
 
     [HttpGet("runtime-bundle/{sessionId}/{sceneId}")]

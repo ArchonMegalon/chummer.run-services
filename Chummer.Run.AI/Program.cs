@@ -57,6 +57,7 @@ builder.Services.AddSingleton<IShadowfeedService, ShadowfeedService>();
 builder.Services.AddSingleton<INpcMessageVideoService, NpcMessageVideoService>();
 builder.Services.AddSingleton<ISessionLedgerService, SessionLedgerService>();
 builder.Services.AddSingleton<ISessionMemoryService, SessionMemoryService>();
+builder.Services.AddSingleton<ISessionMemoryIngestionService, SessionMemoryIngestionService>();
 builder.Services.AddSingleton<ISessionRuntimeBundleService, SessionRuntimeBundleService>();
 builder.Services.AddSingleton<IGmOpsBoardService, GmOpsBoardService>();
 builder.Services.AddSingleton<IFastSignalDetector, FastSignalDetector>();
