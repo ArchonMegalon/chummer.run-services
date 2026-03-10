@@ -1,7 +1,6 @@
 mode: prepend
 items:
 - Keep finalized render requests/results, manifests, and lifecycle state in the future media package; keep news/shadowfeed/NPC message drafting, approvals policy, and delivery state in run-services orchestration contracts.
-- Move asset/job/render/lifecycle DTOs into `Chummer.Media.Contracts` and keep the package dependency-light with no play, UI, or session-policy dependencies.
 - Keep registry, relay, Spider, media, and identity in the hosted repo and move legacy app/tooling surfaces into a separate legacy or interoperability boundary.
 - Sync the approved Chummer design bundle into `hub` under `.codex-design/` and refresh repo-local review context.
 - Keep compatibility wrappers server-side only during migration and stop exposing them as a peer contract surface.
