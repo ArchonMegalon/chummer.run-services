@@ -198,6 +198,24 @@ current_release_blockers:
   - D1
 
 executable_milestone_queue:
+  - id: P0
+    milestone: C0
+    status: mapped
+    queue_work:
+      - WL-089
+      - WL-121
+    notes:
+      - Contract reset Hub milestone mapping is explicitly represented as runnable backlog coverage.
+      - Candidate `25` (`project.uncovered_scope`) remains reconciled without reopening already-completed implementation work.
+  - id: P1
+    milestone: C0
+    status: mapped
+    queue_work:
+      - WL-090
+      - WL-121
+    notes:
+      - Relay/runtime alignment Hub milestone mapping is explicitly represented as runnable backlog coverage.
+      - Candidate `25` (`project.uncovered_scope`) remains reconciled without reopening already-completed implementation work.
   - id: P3
     milestone: C0
     status: mapped
