@@ -1,11 +1,8 @@
 mode: append
 items:
 - Move render/job/asset lifecycle DTOs toward `Chummer.Media.Contracts` and keep news/shadowfeed/NPC message drafting payloads in run-services orchestration contracts.
-- Keep registry, relay, Spider, media, and identity in the hosted repo and move legacy app/tooling surfaces into a separate legacy or interoperability boundary.
 - Finish milestone coverage modeling for hub so ETA and completion truth are no longer partial.
-- Add milestone mapping or executable queue work for Legacy desktop/tooling clutter still shares the run-services repo root with hosted-service code..
 - Publish or append runnable backlog for Additional Hub milestone families beyond the current queued work remain unmaterialized..
 - Publish or append runnable backlog for Dedicated `Chummer.Play.Contracts` and `/api/play/*` seams are not yet public package/API reality for the new play repo..
-- Publish or append runnable backlog for Legacy desktop/tooling clutter still shares the run-services repo root with hosted-service code..
 - Keep compatibility wrappers server-side only during migration and stop exposing them as a peer contract surface.
 - Sync the approved Chummer design bundle into `hub` under `.codex-design/` and refresh repo-local review context.
