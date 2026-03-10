@@ -1,11 +1,11 @@
 # Hub Extraction Acceptance
 
-`WL-089` closes the Contract Reset follow-up for Hub acceptance by turning split blockers into repo-local verification checks.
+`WL-089` closes the Contract Reset follow-up for Hub acceptance by turning auditor finding `25` (`project.uncovered_scope`) and the related split blockers into repo-local verification checks.
 `WL-148` extends that acceptance lane so hosted play package/API seam findings remain explicit extraction-readiness dependencies instead of resurfacing as uncovered Hub scope.
 `WL-149` extends the same acceptance lane so resurfaced `chummer-hub-registry` package-boundary findings stay tied to the completed registry extraction seam instead of reopening queue coverage.
 `WL-150` extends the same acceptance lane so resurfaced `chummer-media-factory` render-only boundary findings stay tied to the completed media extraction seam instead of reopening queue coverage.
 `WL-152` extends the same acceptance lane so resurfaced legacy desktop/tooling clutter findings stay tied to the hosted-topology boundary checks instead of reopening uncovered-scope or queue-exhausted Hub work.
-The explicit executable mapping for this acceptance lane lives in `.codex-design/product/PROGRAM_MILESTONES.yaml` under `repo_execution_tracks -> project: hub -> P0`.
+The explicit executable mapping for this acceptance lane lives in `.codex-design/product/PROGRAM_MILESTONES.yaml` under `repo_execution_tracks -> project: hub -> P0`, where candidate `25` stays mapped as explicit Hub acceptance work rather than resurfacing as uncovered scope.
 
 The acceptance checks for this repo are:
 

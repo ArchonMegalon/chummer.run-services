@@ -187,6 +187,7 @@ internal static class HubExtractionReadinessVerification
             "WL-125",
             "WL-137",
             "WL-140");
+        AssertSectionContainsCandidate(p0Section, "P0", 25, "project.uncovered_scope");
         AssertSectionContainsCandidate(p0Section, "P0", 4333, "project.uncovered_scope");
         AssertSectionContainsCandidate(p0Section, "P0", 4338, "project.queue_exhausted_with_uncovered_scope");
         AssertSectionContainsCandidate(p0Section, "P0", 4334, "project.uncovered_scope");
