@@ -1,7 +1,7 @@
 using Chummer.Run.Contracts.Publication;
 using System.Collections.Concurrent;
 
-namespace Chummer.Run.Api.Services;
+namespace Chummer.Run.Registry.Services;
 
 public interface IPublicationWorkflowService
 {

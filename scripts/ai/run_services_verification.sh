@@ -27,6 +27,28 @@ if ! rg -n '<HintPath>\.\.\\Chummer\.Media\.Contracts\\bin\\\$\(Configuration\)\
   exit 1
 fi
 
+if [ -f Chummer.Run.Api/Controllers/PublicationsController.cs ] || [ -f Chummer.Run.Api/Services/PublicationWorkflowService.cs ]; then
+  echo "Publication ownership must stay in Chummer.Run.Registry, not Chummer.Run.Api." >&2
+  exit 1
+fi
+
+if [ ! -f Chummer.Run.Registry/Controllers/PublicationsController.cs ] || [ ! -f Chummer.Run.Registry/Services/PublicationWorkflowService.cs ]; then
+  echo "Chummer.Run.Registry must host publication controller/workflow for hub-registry boundary readiness." >&2
+  exit 1
+fi
+
+if ! rg -n '<ProjectReference Include="\.\.\\Chummer\.Run\.Contracts\\Chummer\.Run\.Contracts\.csproj" />' \
+  Chummer.Run.Registry/Chummer.Run.Registry.csproj >/dev/null; then
+  echo "Chummer.Run.Registry must depend on Chummer.Run.Contracts for canonical registry/publication contracts." >&2
+  exit 1
+fi
+
+if rg -n '<ProjectReference Include="\.\.\\Chummer\.Run\.(AI|Api|Identity)\\' \
+  Chummer.Run.Registry/Chummer.Run.Registry.csproj >/dev/null; then
+  echo "Chummer.Run.Registry must not take dependencies on run-services orchestrator projects." >&2
+  exit 1
+fi
+
 scripts/ai/build_r1_cleanroom.sh >/dev/null
 
 SDK_VERSION="$(dotnet --version)"

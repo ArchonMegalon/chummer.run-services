@@ -1,4 +1,4 @@
-using Chummer.Run.Api.Services;
+using Chummer.Run.Registry.Services;
 using Chummer.Run.Contracts.Publication;
 
 namespace RunServicesVerification;

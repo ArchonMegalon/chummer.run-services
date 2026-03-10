@@ -37,6 +37,7 @@ internal static class CompatibilityVerification
         VerifyLegacyAiCompatibilityShapes();
         VerifyMediaCompatibilityShapes();
         VerifyRegistryCompatibilityShapes();
+        VerifyHubRegistryPublicationBoundary();
         VerifySessionOverlayWrapperIsServerOnly();
         VerifyLegacyInteropBoundary();
     }
@@ -169,6 +170,32 @@ internal static class CompatibilityVerification
         AssertEquivalentShape(typeof(RegistryHubReviewResponse), typeof(RunAiContracts.HubReviewResponse));
     }
 
+    private static void VerifyHubRegistryPublicationBoundary()
+    {
+        var registryAssembly = typeof(Chummer.Run.Registry.Services.HubArtifactStore).Assembly;
+
+        VerificationAssert.True(
+            registryAssembly.GetType("Chummer.Run.Registry.Controllers.PublicationsController") is not null,
+            "Chummer.Run.Registry must expose PublicationsController.");
+        VerificationAssert.True(
+            registryAssembly.GetType("Chummer.Run.Registry.Services.PublicationWorkflowService") is not null,
+            "Chummer.Run.Registry must expose PublicationWorkflowService.");
+
+        // Load the run-api assembly by name if it exists in the current output set.
+        var loadedRunApi = AppDomain.CurrentDomain.GetAssemblies()
+            .FirstOrDefault(static assembly => string.Equals(assembly.GetName().Name, "Chummer.Run.Api", StringComparison.Ordinal))
+            ?? TryLoadAssembly("Chummer.Run.Api");
+        if (loadedRunApi is not null)
+        {
+            VerificationAssert.True(
+                loadedRunApi.GetType("Chummer.Run.Api.Controllers.PublicationsController") is null,
+                "Chummer.Run.Api must not own PublicationsController after hub-registry boundary extraction.");
+            VerificationAssert.True(
+                loadedRunApi.GetType("Chummer.Run.Api.Services.PublicationWorkflowService") is null,
+                "Chummer.Run.Api must not own PublicationWorkflowService after hub-registry boundary extraction.");
+        }
+    }
+
     private static void VerifySessionOverlayWrapperIsServerOnly()
     {
         VerificationAssert.True(
@@ -297,5 +324,17 @@ internal static class CompatibilityVerification
         VerificationAssert.True(
             canonicalMembers.SequenceEqual(compatibilityMembers, StringComparer.Ordinal),
             $"Compatibility contract '{compatibilityType.Name}' must stay shape-compatible with '{canonicalType.Name}'.");
+    }
+
+    private static Assembly? TryLoadAssembly(string assemblyName)
+    {
+        try
+        {
+            return Assembly.Load(assemblyName);
+        }
+        catch
+        {
+            return null;
+        }
     }
 }
