@@ -1,16 +1,19 @@
 # Hub Extraction Acceptance
 
 `WL-089` closes the Contract Reset follow-up for Hub acceptance by turning split blockers into repo-local verification checks.
+The explicit executable mapping for this acceptance lane lives in `.codex-design/product/PROGRAM_MILESTONES.yaml` under `repo_execution_tracks -> project: hub -> P0`.
 
 The acceptance checks for this repo are:
 
 1. Hosted topology stays narrow.
-`docs/legacy-interop-boundary.manifest` and `tests/RunServicesVerification/CompatibilityVerification.cs` keep legacy desktop/helper roots outside `Chummer.Run.sln` and outside the active hosted boundary.
+This closes auditor finding `4367` (`project.hub_legacy_host_clutter_present`).
+`docs/legacy-interop-boundary.manifest`, `docs/LEGACY_INTEROP_BOUNDARY.md`, and `tests/RunServicesVerification/CompatibilityVerification.cs` keep legacy desktop/helper roots (`Chummer`, `Chummer.Api`, `ChummerDataViewer`, `ChummerHub`, `Plugins/ChummerHub.Client`, `TextblockConverter`, and `Translator`) outside `Chummer.Run.sln` and outside the active hosted boundary.
 
 2. Registry extraction readiness stays explicit.
 `Chummer.Run.Registry` must own `PublicationsController` and `PublicationWorkflowService`, while `Chummer.Run.Api` must not regain them. `tests/RunServicesVerification/HubExtractionReadinessVerification.cs` also enforces that `Chummer.Run.Registry` keeps a single project-reference seam to `Chummer.Run.Contracts`.
 
 3. Media extraction readiness stays explicit.
+This closes auditor finding `8697` (`project.media_contracts_mix_render_and_narrative`).
 `Chummer.Media.Contracts` must remain the dependency-light render-only seam with no project or package references. Narrative and delivery orchestration DTOs stay in `Chummer.Run.Contracts.Media`, and the readiness verification blocks render-only DTO families from drifting back across that boundary.
 
 4. Verification remains one command.

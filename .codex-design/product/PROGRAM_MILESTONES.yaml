@@ -278,3 +278,42 @@ current_release_blockers:
 - A2
 - C1
 - D1
+repo_execution_tracks:
+- project: hub
+  last_reviewed: 2026-03-10
+  milestone_tracks:
+  - id: P0
+    parent_milestone: C0
+    title: Contract Reset acceptance and extraction readiness
+    status: done
+    owners:
+    - chummer.run-services
+    completion_date: 2026-03-10
+    confidence: high
+    contract_sets:
+    - hub_registry_vnext
+    - media_execution_vnext
+    blockers_addressed:
+    - BLK-002
+    acceptance_artifacts:
+    - docs/HUB_EXTRACTION_ACCEPTANCE.md
+    - docs/legacy-interop-boundary.manifest
+    - docs/LEGACY_INTEROP_BOUNDARY.md
+    verification:
+    - tests/RunServicesVerification/HubExtractionReadinessVerification.cs
+    - tests/RunServicesVerification/CompatibilityVerification.cs
+    - bash scripts/ai/verify.sh
+    executable_backlog:
+    - WL-089
+    - WL-121
+    - WL-131
+    auditor_findings:
+    - candidate_id: 25
+      finding_key: project.uncovered_scope
+      disposition: mapped_to_explicit_hub_acceptance_work
+    - candidate_id: 4367
+      finding_key: project.hub_legacy_host_clutter_present
+      disposition: covered_by_legacy_boundary_acceptance_and_verification
+    - candidate_id: 8697
+      finding_key: project.media_contracts_mix_render_and_narrative
+      disposition: covered_by_render_only_media_package_acceptance_and_verification

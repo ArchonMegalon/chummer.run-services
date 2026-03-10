@@ -13,6 +13,7 @@ internal static class HubExtractionReadinessVerification
         VerifyRegistryBoundaryReadiness();
         VerifyMediaBoundaryReadiness();
         VerifyAcceptanceDocument();
+        VerifyMilestoneMapping();
     }
 
     private static void VerifyRegistryBoundaryReadiness()
@@ -102,15 +103,44 @@ internal static class HubExtractionReadinessVerification
         foreach (var requiredToken in new[]
                  {
                      "WL-089",
+                     "4367",
+                     "8697",
                      "Chummer.Run.Registry",
                      "Chummer.Media.Contracts",
+                     "LEGACY_INTEROP_BOUNDARY.md",
                      "legacy-interop-boundary.manifest",
+                     "PROGRAM_MILESTONES.yaml",
                      "scripts/ai/verify.sh"
                  })
         {
             VerificationAssert.True(
                 acceptanceText.Contains(requiredToken, StringComparison.Ordinal),
                 $"Hub extraction acceptance document must mention '{requiredToken}'.");
+        }
+    }
+
+    private static void VerifyMilestoneMapping()
+    {
+        var milestonePath = Path.Combine(RepoRoot, ".codex-design", "product", "PROGRAM_MILESTONES.yaml");
+        VerificationAssert.True(File.Exists(milestonePath), "Program milestones mirror must exist for Hub acceptance mapping.");
+
+        var milestoneText = File.ReadAllText(milestonePath);
+        foreach (var requiredToken in new[]
+                 {
+                     "repo_execution_tracks:",
+                     "project: hub",
+                     "id: P0",
+                     "parent_milestone: C0",
+                     "WL-089",
+                     "WL-121",
+                     "WL-131",
+                     "4367",
+                     "8697"
+                 })
+        {
+            VerificationAssert.True(
+                milestoneText.Contains(requiredToken, StringComparison.Ordinal),
+                $"Program milestones must retain Hub acceptance mapping token '{requiredToken}'.");
         }
     }
 
