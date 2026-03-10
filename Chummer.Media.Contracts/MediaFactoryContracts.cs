@@ -73,14 +73,14 @@ public sealed record AssetLifecycleSweepResult(
 
 public enum MediaRenderJobType
 {
-    PortraitVariant,
-    NewsBriefVideo,
-    RouteCinemaPreview,
-    RouteCinemaVideo,
-    NpcMessageVideo,
-    PacketPreview,
-    PacketPdf,
-    PacketThumbnail
+    PortraitImageVariant,
+    NarrativeBriefVideo,
+    CinematicPreviewImage,
+    CinematicVideo,
+    PersonaMessageVideo,
+    DocumentPreviewImage,
+    DocumentPdf,
+    DocumentThumbnailImage
 }
 
 public enum MediaRenderJobState

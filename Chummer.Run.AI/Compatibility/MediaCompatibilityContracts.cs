@@ -138,14 +138,14 @@ public sealed record AssetLifecycleSweepResult(
 [Obsolete("Use Chummer.Media.Contracts.MediaRenderJobType.")]
 public enum MediaRenderJobType
 {
-    PortraitVariant,
-    NewsBriefVideo,
-    RouteCinemaPreview,
-    RouteCinemaVideo,
-    NpcMessageVideo,
-    PacketPreview,
-    PacketPdf,
-    PacketThumbnail
+    PortraitImageVariant,
+    NarrativeBriefVideo,
+    CinematicPreviewImage,
+    CinematicVideo,
+    PersonaMessageVideo,
+    DocumentPreviewImage,
+    DocumentPdf,
+    DocumentThumbnailImage
 }
 
 [Obsolete("Use Chummer.Media.Contracts.MediaRenderJobState.")]

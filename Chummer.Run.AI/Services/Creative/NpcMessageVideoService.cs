@@ -127,7 +127,7 @@ public sealed class NpcMessageVideoService : INpcMessageVideoService
         var cacheTtl = TimeSpan.FromDays(14);
         var job = await _mediaRenderJobs.EnqueueAsync(
             new MediaRenderJobEnqueueRequest(
-                JobType: MediaRenderJobType.NpcMessageVideo,
+                JobType: MediaRenderJobType.PersonaMessageVideo,
                 DeduplicationKey: deduplicationKey,
                 Category: "npc/video",
                 Payload: rendered,
