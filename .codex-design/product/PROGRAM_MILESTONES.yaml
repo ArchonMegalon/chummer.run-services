@@ -243,3 +243,13 @@ executable_milestone_queue:
       - WL-126
     notes:
       - The resurfaced chummer-hub-registry split add-mapping prompt is reconciled to explicit executable backlog coverage for catalog/publication/install/runtime-head boundary work.
+  - id: P10
+    milestone: A2
+    status: mapped
+    queue_work:
+      - WL-086
+      - WL-096
+      - WL-113
+      - WL-127
+    notes:
+      - The resurfaced hosted play seam add-mapping prompt is reconciled to completed executable backlog coverage for Chummer.Play.Contracts and public /api/play/* seams.
