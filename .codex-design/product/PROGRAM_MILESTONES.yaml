@@ -109,3 +109,8 @@ groups:
       objective: Execute the media-factory review-template mirror unblock queue so review guidance reaches repo-local parity as soon as provisioning is available.
       status: queued
       backlog_ref: products/chummer/sync/REVIEW_TEMPLATE_MIRROR_UNBLOCK_BACKLOG.md
+    - milestone_id: P6
+      worklist_id: WL-109
+      objective: Reconcile resurfaced queue publication for the missing `Chummer.Media.Contracts` package seam by mapping it to completed package-boundary work.
+      status: done
+      resolution_note: Queue prompt is covered by completed run-services seam work (WL-095 and WL-103); stale add-mapping overlay item retired.
