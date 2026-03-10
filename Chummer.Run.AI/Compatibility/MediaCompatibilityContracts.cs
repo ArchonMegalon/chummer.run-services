@@ -183,7 +183,7 @@ internal sealed record MediaRenderJobStatus(
     TimeSpan? CacheTtl,
     string? Error);
 
-[Obsolete("Use Chummer.Run.Contracts.Media.PacketFactoryRequest.")]
+[Obsolete("Use Chummer.Media.Contracts.PacketFactoryRequest.")]
 internal sealed record PacketFactoryRequest(
     string Title,
     string Subject,
@@ -199,7 +199,7 @@ internal enum PacketArtifactRole
     Thumbnail
 }
 
-[Obsolete("Use Chummer.Run.Contracts.Media.PacketAttachmentTargetKind.")]
+[Obsolete("Use Chummer.Media.Contracts.PacketAttachmentTargetKind.")]
 internal enum PacketAttachmentTargetKind
 {
     Campaign,
@@ -216,17 +216,17 @@ internal sealed record PacketArtifactHandle(
     string? AssetId = null,
     TimeSpan? CacheTtl = null);
 
-[Obsolete("Use Chummer.Run.Contracts.Media.PacketAttachmentRequest.")]
+[Obsolete("Use Chummer.Media.Contracts.PacketAttachmentRequest.")]
 internal sealed record PacketAttachmentRequest(
     PacketAttachmentTargetKind TargetKind,
     string TargetId,
     string? TargetLabel = null);
 
-[Obsolete("Use Chummer.Run.Contracts.Media.PacketAttachmentBatchRequest.")]
+[Obsolete("Use Chummer.Media.Contracts.PacketAttachmentBatchRequest.")]
 internal sealed record PacketAttachmentBatchRequest(
     IReadOnlyList<PacketAttachmentRequest> Attachments);
 
-[Obsolete("Use Chummer.Run.Contracts.Media.PacketAttachmentRecord.")]
+[Obsolete("Use Chummer.Media.Contracts.PacketAttachmentRecord.")]
 internal sealed record PacketAttachmentRecord(
     string AttachmentId,
     string PacketId,
@@ -236,7 +236,7 @@ internal sealed record PacketAttachmentRecord(
     DateTimeOffset AttachedAtUtc,
     IReadOnlyList<PacketArtifactHandle> Artifacts);
 
-[Obsolete("Use Chummer.Run.Contracts.Media.PacketFactoryResult.")]
+[Obsolete("Use Chummer.Media.Contracts.PacketFactoryResult.")]
 internal sealed record PacketFactoryResult(
     string PacketId,
     string Title,
@@ -249,7 +249,7 @@ internal sealed record PacketFactoryResult(
     IReadOnlyList<PacketAttachmentRecord>? Attachments = null,
     IReadOnlyList<string>? Evidence = null);
 
-[Obsolete("Use Chummer.Run.Contracts.Media.RouteCinemaRequest.")]
+[Obsolete("Use Chummer.Media.Contracts.RouteCinemaRequest.")]
 internal sealed record RouteCinemaRequest(
     string CampaignId,
     string SourceNode,
@@ -272,7 +272,7 @@ internal sealed record RouteCinemaArtifactHandle(
     string? AssetId = null,
     TimeSpan? CacheTtl = null);
 
-[Obsolete("Use Chummer.Run.Contracts.Media.RouteCinemaResult.")]
+[Obsolete("Use Chummer.Media.Contracts.RouteCinemaResult.")]
 internal sealed record RouteCinemaResult(
     string RouteCinemaId,
     string CampaignId,

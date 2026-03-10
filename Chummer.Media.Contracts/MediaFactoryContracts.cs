@@ -143,3 +143,76 @@ public sealed record RouteCinemaArtifactHandle(
     MediaRenderJobState JobState,
     string? AssetId = null,
     TimeSpan? CacheTtl = null);
+
+public sealed record PacketFactoryRequest(
+    string Title,
+    string Subject,
+    string? SceneId = null,
+    IReadOnlyList<string>? References = null,
+    IReadOnlyList<PacketAttachmentRequest>? Attachments = null);
+
+public enum PacketAttachmentTargetKind
+{
+    Campaign,
+    Message,
+    Export
+}
+
+public sealed record PacketAttachmentRequest(
+    PacketAttachmentTargetKind TargetKind,
+    string TargetId,
+    string? TargetLabel = null);
+
+public sealed record PacketAttachmentBatchRequest(
+    IReadOnlyList<PacketAttachmentRequest> Attachments);
+
+public sealed record PacketAttachmentRecord(
+    string AttachmentId,
+    string PacketId,
+    PacketAttachmentTargetKind TargetKind,
+    string TargetId,
+    string? TargetLabel,
+    DateTimeOffset AttachedAtUtc,
+    IReadOnlyList<PacketArtifactHandle> Artifacts);
+
+public sealed record PacketFactoryResult(
+    string PacketId,
+    string Title,
+    string Subject,
+    string Html,
+    string? PreviewAssetId,
+    string? PdfAssetId = null,
+    string? ThumbnailAssetId = null,
+    IReadOnlyList<PacketArtifactHandle>? Artifacts = null,
+    IReadOnlyList<PacketAttachmentRecord>? Attachments = null,
+    IReadOnlyList<string>? Evidence = null);
+
+public sealed record RouteCinemaRequest(
+    string CampaignId,
+    string SourceNode,
+    string TargetNode,
+    string SceneContext);
+
+public sealed record RouteCinemaResult(
+    string RouteCinemaId,
+    string CampaignId,
+    string SourceNode,
+    string TargetNode,
+    string SceneContext,
+    IReadOnlyList<string> Waypoints,
+    IReadOnlyList<string> WaypointScript,
+    string TravelSummary,
+    string ProjectionFingerprint,
+    AssetApprovalState ApprovalState,
+    AssetRetentionState RetentionState,
+    string ReviewState,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset? ExpiresAtUtc,
+    string? PreviewAssetId,
+    string? RouteVideoAssetId,
+    string PreviewJobId,
+    MediaRenderJobState PreviewJobState,
+    string RouteVideoJobId,
+    MediaRenderJobState RouteVideoJobState,
+    IReadOnlyList<RouteCinemaArtifactHandle> Artifacts,
+    TimeSpan? CacheTtl);
