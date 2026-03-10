@@ -218,3 +218,16 @@ executable_milestone_queue:
       - WL-110
     notes:
       - Chummer.Run.Contracts.Media render-only versus orchestration DTO split mapping is represented as executable backlog.
+  - id: P8
+    milestone: C1
+    status: mapped
+    queue_work:
+      - WL-088
+      - WL-095
+      - WL-098
+      - WL-102
+      - WL-104
+      - WL-111
+      - WL-125
+    notes:
+      - The chummer-media-factory scaffold render-only asset/job boundary prompt stays explicitly mapped to completed executable backlog coverage.
