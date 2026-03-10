@@ -231,3 +231,15 @@ executable_milestone_queue:
       - WL-125
     notes:
       - The chummer-media-factory scaffold render-only asset/job boundary prompt stays explicitly mapped to completed executable backlog coverage.
+  - id: P9
+    milestone: C0
+    status: mapped
+    queue_work:
+      - WL-085
+      - WL-091
+      - WL-093
+      - WL-101
+      - WL-112
+      - WL-126
+    notes:
+      - The resurfaced chummer-hub-registry split add-mapping prompt is reconciled to explicit executable backlog coverage for catalog/publication/install/runtime-head boundary work.
