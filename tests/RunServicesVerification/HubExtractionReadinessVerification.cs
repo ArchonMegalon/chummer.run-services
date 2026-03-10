@@ -107,6 +107,11 @@ internal static class HubExtractionReadinessVerification
                      "WL-149",
                      "WL-150",
                      "WL-151",
+                     "WL-153",
+                     "WL-086",
+                     "WL-118",
+                     "WL-120",
+                     "WL-145",
                      "WL-088",
                      "WL-095",
                      "WL-098",
@@ -121,6 +126,8 @@ internal static class HubExtractionReadinessVerification
                      "4338",
                      "4334",
                      "4339",
+                     "1926",
+                     "3948",
                      "4367",
                      "8667",
                      "21817",
@@ -178,6 +185,11 @@ internal static class HubExtractionReadinessVerification
             "WL-150",
             "WL-151",
             "WL-152",
+            "WL-153",
+            "WL-086",
+            "WL-118",
+            "WL-120",
+            "WL-145",
             "WL-088",
             "WL-095",
             "WL-098",
@@ -192,6 +204,8 @@ internal static class HubExtractionReadinessVerification
         AssertSectionContainsCandidate(p0Section, "P0", 4338, "project.queue_exhausted_with_uncovered_scope");
         AssertSectionContainsCandidate(p0Section, "P0", 4334, "project.uncovered_scope");
         AssertSectionContainsCandidate(p0Section, "P0", 4339, "project.queue_exhausted_with_uncovered_scope");
+        AssertSectionContainsCandidate(p0Section, "P0", 1926, "project.ai_platform_contract_catchall");
+        AssertSectionContainsCandidate(p0Section, "P0", 3948, "project.session_overlay_compat_shim_present");
         AssertSectionContainsCandidate(p0Section, "P0", 4367, "project.hub_legacy_host_clutter_present");
         AssertSectionContainsCandidate(p0Section, "P0", 21818, "project.uncovered_scope");
         AssertSectionContainsCandidate(p0Section, "P0", 53655, "project.queue_exhausted_with_uncovered_scope");

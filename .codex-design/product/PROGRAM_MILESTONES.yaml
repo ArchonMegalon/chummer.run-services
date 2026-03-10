@@ -315,20 +315,31 @@ repo_execution_tracks:
     - WL-150
     - WL-151
     - WL-152
+    - WL-153
     completed_dependency_backlog:
+    - WL-086
     - WL-088
     - WL-095
     - WL-098
     - WL-102
     - WL-104
     - WL-111
+    - WL-118
+    - WL-120
     - WL-125
     - WL-137
     - WL-140
+    - WL-145
     auditor_findings:
     - candidate_id: 25
       finding_key: project.uncovered_scope
       disposition: mapped_to_explicit_hub_acceptance_work
+    - candidate_id: 1926
+      finding_key: project.ai_platform_contract_catchall
+      disposition: covered_by_hosted_contract_family_split_acceptance_dependency
+    - candidate_id: 3948
+      finding_key: project.session_overlay_compat_shim_present
+      disposition: covered_by_overlay_compatibility_retirement_acceptance_dependency
     - candidate_id: 4367
       finding_key: project.hub_legacy_host_clutter_present
       disposition: covered_by_legacy_boundary_acceptance_and_verification
