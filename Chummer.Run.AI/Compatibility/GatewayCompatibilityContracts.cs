@@ -223,6 +223,7 @@ internal sealed record GatewayStatus(
     IReadOnlyList<ProviderDescriptor> RegisteredProviders,
     IReadOnlyList<PromptTemplate> PromptTemplates,
     IReadOnlyList<GatewayBudgetStatus> BudgetStatuses,
+    GatewaySelectionVisibility SelectionVisibility,
     DateTimeOffset UtcNow);
 
 [Obsolete("Use Chummer.Run.Contracts.Gateway.GatewayBudgetStatus.")]
@@ -235,6 +236,35 @@ internal sealed record GatewayBudgetStatus(
     int BurstUsedThisMinute,
     bool OverMonthly,
     bool OverBurst);
+
+[Obsolete("Use Chummer.Run.Contracts.Gateway.ProviderSelectionStatus.")]
+internal sealed record ProviderSelectionStatus(
+    AiProvider Provider,
+    int TotalSelections,
+    int SuccessfulSelections,
+    int FailedSelections,
+    int BudgetRejectedSelections,
+    int FallbackSelections,
+    DateTimeOffset? LastSelectedAtUtc);
+
+[Obsolete("Use Chummer.Run.Contracts.Gateway.GatewayRouteAuditEntry.")]
+internal sealed record GatewayRouteAuditEntry(
+    string AuditId,
+    DateTimeOffset OccurredAtUtc,
+    string? SessionId,
+    string Purpose,
+    ProviderRouteDecision Decision,
+    bool BudgetAllowed,
+    string BudgetOutcome,
+    bool Success,
+    string? Error);
+
+[Obsolete("Use Chummer.Run.Contracts.Gateway.GatewaySelectionVisibility.")]
+internal sealed record GatewaySelectionVisibility(
+    int TotalRoutes,
+    int TotalFallbackRoutes,
+    IReadOnlyList<ProviderSelectionStatus> Providers,
+    IReadOnlyList<GatewayRouteAuditEntry> RecentAudits);
 
 [Obsolete("Use Chummer.Run.Contracts.Gateway.GatewayRoutePreview.")]
 internal sealed record GatewayRoutePreview(

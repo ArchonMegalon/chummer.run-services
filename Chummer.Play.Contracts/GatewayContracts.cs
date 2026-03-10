@@ -211,6 +211,7 @@ public sealed record GatewayStatus(
     IReadOnlyList<ProviderDescriptor> RegisteredProviders,
     IReadOnlyList<PromptTemplate> PromptTemplates,
     IReadOnlyList<GatewayBudgetStatus> BudgetStatuses,
+    GatewaySelectionVisibility SelectionVisibility,
     DateTimeOffset UtcNow);
 
 public sealed record GatewayBudgetStatus(
@@ -222,6 +223,32 @@ public sealed record GatewayBudgetStatus(
     int BurstUsedThisMinute,
     bool OverMonthly,
     bool OverBurst);
+
+public sealed record ProviderSelectionStatus(
+    AiProvider Provider,
+    int TotalSelections,
+    int SuccessfulSelections,
+    int FailedSelections,
+    int BudgetRejectedSelections,
+    int FallbackSelections,
+    DateTimeOffset? LastSelectedAtUtc);
+
+public sealed record GatewayRouteAuditEntry(
+    string AuditId,
+    DateTimeOffset OccurredAtUtc,
+    string? SessionId,
+    string Purpose,
+    ProviderRouteDecision Decision,
+    bool BudgetAllowed,
+    string BudgetOutcome,
+    bool Success,
+    string? Error);
+
+public sealed record GatewaySelectionVisibility(
+    int TotalRoutes,
+    int TotalFallbackRoutes,
+    IReadOnlyList<ProviderSelectionStatus> Providers,
+    IReadOnlyList<GatewayRouteAuditEntry> RecentAudits);
 
 public sealed record GatewayRoutePreview(
     ProviderRouteRequest Request,
