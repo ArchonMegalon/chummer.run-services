@@ -71,6 +71,7 @@ VerifyIdentityWorkflow();
 VerifyRegistryWorkflow();
 VerifyRegistryControllerHardening();
 await VerifyAiGatewayWorkflowAsync();
+await VerifyGovernedSkillRuntimeWorkflowAsync();
 await VerifyNewspaperGatewayRoutingAsync();
 await VerifySessionWorkflowAsync();
 VerifySpiderWorkflow();
@@ -548,6 +549,72 @@ async Task VerifyAiGatewayWorkflowAsync()
     Assert(run.Passed, "prompt-lab runs should pass when all expected grounded signals are present");
     Assert(run.PassedCases == 1 && run.TotalCases == 1, "evaluation runs should report pass/fail counts");
     Assert(evaluations.TryGetRun(run.RunId)?.SuiteId == "suite_smoke", "evaluation runs should be queryable after execution");
+}
+
+async Task VerifyGovernedSkillRuntimeWorkflowAsync()
+{
+    var configuration = new ConfigurationBuilder()
+        .AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["AiGateway:Providers:AiMagicx:Enabled"] = "true",
+            ["AiGateway:MonthlyAllowance"] = "240",
+            ["AiGateway:BurstAllowancePerMinute"] = "40"
+        })
+        .Build();
+    var gateway = new AiGatewayService(
+        new ProviderRouter(configuration),
+        new IProviderAdapter[]
+        {
+            new MockProviderAdapter(AiProvider.AiMagicx, enabled: true, primaryForStructuredOutput: true)
+        },
+        new AiBudgetService(configuration),
+        new PromptRegistry());
+    var ledger = new SessionLedgerService();
+    await ledger.MergeEventsAsync(new[]
+    {
+        new SessionEventEnvelope("session_skill_smoke", "scene_skill_smoke", "objective.unresolved", "need exit route", DateTimeOffset.UtcNow, "evt_skill_1", "scene_skill_smoke:r1", "evt_skill_1")
+    });
+    var lore = new LoreService();
+    var runtime = new GovernedSkillRuntimeService(
+        gateway,
+        new ISkillToolAdapter[]
+        {
+            new SessionProjectionSkillToolAdapter(ledger),
+            new LoreSearchSkillToolAdapter(lore)
+        });
+
+    var blocked = await runtime.ExecuteAsync(
+        new GovernedSkillExecutionRequest(
+            SkillId: "skill.canonize.memory",
+            SessionId: "session_skill_smoke",
+            Purpose: "canon.mutation",
+            Prompt: "Write canon state.",
+            ApprovalClass: SkillApprovalClass.CanonMutation,
+            RequestedBy: "gm.skill"),
+        CancellationToken.None);
+    Assert(blocked.GovernanceOutcome == "approval-required", "canon-mutation skills should require explicit approval");
+    Assert(!blocked.GatewayInvoked, "blocked governed skills should not invoke the gateway");
+
+    var executed = await runtime.ExecuteAsync(
+        new GovernedSkillExecutionRequest(
+            SkillId: "skill.scene.brief",
+            SessionId: "session_skill_smoke",
+            Purpose: "coach.answer",
+            Prompt: "Summarize scene risk using tool outputs.",
+            ApprovalClass: SkillApprovalClass.Operational,
+            RequestedBy: "gm.skill",
+            ApprovalState: "approved",
+            ToolCalls: new[]
+            {
+                new GovernedSkillToolCall("session.projection", "{\"sessionId\":\"session_skill_smoke\",\"sceneId\":\"scene_skill_smoke\"}"),
+                new GovernedSkillToolCall("lore.search", "{\"query\":\"redmond\",\"scope\":\"district\",\"limit\":2}")
+            }),
+        CancellationToken.None);
+    Assert(executed.GovernanceOutcome == "executed", "approved governed skills should execute through the gateway");
+    Assert(executed.GatewayInvoked, "approved governed skills should invoke the AI gateway");
+    Assert(executed.ToolResults.Count == 2, "governed skill runtime should execute configured tool adapters");
+    Assert(executed.ToolResults.All(item => item.Executed), "registered skill tool adapters should execute successfully");
+    Assert(executed.GovernanceFlags.Contains("gateway-governed"), "governed skill runtime should annotate gateway governance");
 }
 
 async Task VerifyGmOpsBoardWorkflowAsync()
