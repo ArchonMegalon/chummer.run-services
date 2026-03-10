@@ -6,8 +6,6 @@ items:
   message drafting payloads in run-services orchestration contracts.
 - Keep registry, relay, Spider, media, and identity in the hosted repo and move legacy
   app/tooling surfaces into a separate legacy or interoperability boundary.
-- Add milestone mapping or executable queue work for Contract reset and relay/runtime
-  alignment are not yet represented as explicit Hub milestones..
 - Finish milestone coverage modeling for hub so ETA and completion truth are no longer
   partial.
 - Add milestone mapping or executable queue work for The `chummer-media-factory` split

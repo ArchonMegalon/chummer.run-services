@@ -93,6 +93,14 @@ groups:
       mapped_worklist_id: WL-086
       resolved_on: '2026-03-09'
       resolution_note: Hosted play package/API seam shipped via dedicated `Chummer.Play.Contracts` and public `/api/play/*` endpoints; queue overlay prompt retired.
+    - candidate_id: 25
+      finding_key: project.uncovered_scope
+      scope: project:hub
+      title: Materialize uncovered scope for Contract reset and relay/runtime alignment milestone representation.
+      status: resolved
+      mapped_worklist_id: WL-089, WL-090
+      resolved_on: '2026-03-10'
+      resolution_note: Contract reset and relay/runtime alignment are now materialized as explicit Hub milestone work via WL-089 (C0/P0 acceptance blockers) and WL-090 (C0/P1 relay/runtime lockstep alignment), so the queue overlay prompt is retired.
     executable_queue:
     - milestone_id: P4
       worklist_id: WL-D007
@@ -106,4 +114,12 @@ groups:
     - milestone_id: P4
       worklist_id: WL-D009
       objective: Keep ownership matrix, contract canon, blockers, and milestone truth current throughout the split wave with dated maintenance updates.
+      status: queued
+    - milestone_id: P0
+      worklist_id: WL-089
+      objective: Map Contract Reset blockers into explicit Hub acceptance work for package seams and extraction readiness checks.
+      status: queued
+    - milestone_id: P1
+      worklist_id: WL-090
+      objective: Map relay/runtime alignment into explicit Hub lockstep work for canonical session events and runtime bundle heads.
       status: queued
