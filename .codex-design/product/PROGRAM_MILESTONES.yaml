@@ -390,6 +390,7 @@ projects:
       - WL-111
       - WL-125
       - WL-137
+      - WL-140
       contract_sets:
       - media_execution_vnext
       verification:
@@ -400,6 +401,7 @@ projects:
       notes:
       - Render-only asset/job DTO ownership remains split from narrative-authoring and delivery-policy DTOs.
       - Runnable backlog publication for this boundary maps directly to completed media contract split work.
+      - Queue item "Isolate renderer/storage/job surfaces..." remains reconciled to the completed media-factory seam and does not reopen implementation scope.
     - id: P9
       milestone: C1
       title: chummer-hub-registry split boundary for catalog/publication/install/runtime heads
@@ -421,6 +423,27 @@ projects:
       notes:
       - Catalog, publication lifecycle, installs, and runtime bundle-head ownership are mapped to the dedicated hub-registry boundary.
       - Resurfaced queue prompts for this split reconcile to completed backlog coverage instead of reopening scaffold work.
+    - id: P10
+      milestone: A2
+      title: Dedicated hosted play seams via Chummer.Play.Contracts and /api/play/*
+      status: done
+      backlog:
+      - WL-086
+      - WL-096
+      - WL-113
+      - WL-127
+      - WL-139
+      contract_sets:
+      - play_api_vnext
+      verification:
+      - tests/RunServicesVerification/CompatibilityVerification.cs
+      - tests/RunServicesVerification/RelayVerification.cs
+      - tests/RunServicesSmoke/Program.cs
+      commands:
+      - bash scripts/ai/verify.sh
+      notes:
+      - Hosted play package/API seam coverage remains explicitly mapped as executable backlog.
+      - Repeated uncovered-scope queue overlays for this seam reconcile to completed play-boundary work without reopening implementation.
     - id: P12
       milestone: C2
       title: Legacy desktop/tooling boundary split from hosted orchestration root
