@@ -64,8 +64,10 @@ public sealed record LoreChunkMatch(
 public sealed record LoreLensResult(
     string QueryText,
     int Retrieved,
+    string RuntimeFingerprint,
     string VectorProfile,
     IReadOnlyList<string> AppliedFilters,
     IReadOnlyList<string> PackProfileIds,
+    IReadOnlyList<string> SourcePointers,
     IReadOnlyList<LoreChunkMatch> Matches,
     DateTimeOffset GeneratedAtUtc);

@@ -1015,7 +1015,9 @@ void VerifyLoreAndPersonaWorkflow()
     Assert(loreLensResult.Retrieved == 1, "lore lens should default to approved-only retrieval");
     Assert(loreLensResult.Matches[0].Chunk.ChunkId == "chunk_redmond_matrix", "lore lens should return the approved vector match first");
     Assert(loreLensResult.Matches[0].MatchedTerms.Contains("matrix", StringComparer.OrdinalIgnoreCase), "lore lens should expose matched vector terms");
+    Assert(loreLensResult.RuntimeFingerprint == $"lore-lens:{loreLensResult.VectorProfile}", "lore lens should expose a runtime fingerprint");
     Assert(loreLensResult.PackProfileIds.Contains("pack_redmond", StringComparer.OrdinalIgnoreCase), "lore lens should project matched pack profile ids");
+    Assert(loreLensResult.SourcePointers.Contains("grid_index#chunk_redmond_matrix", StringComparer.OrdinalIgnoreCase), "lore lens should expose source pointers for matched chunks");
     Assert(loreLensResult.Matches[0].Evidence.Any(pointer => pointer.Kind == "lore-chunk"), "lore lens should surface retrieval evidence pointers");
 
     lore.Upsert("session_demo", new PersonaMemoryCard(

@@ -144,13 +144,20 @@ public sealed class LoreService : ILoreService, IPersonaMemoryService
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .OrderBy(static linkage => linkage, StringComparer.OrdinalIgnoreCase)
                 .ToArray();
+            var sourcePointers = matches
+                .Select(match => $"{match.Chunk.Source}#{match.Chunk.ChunkId}")
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(static pointer => pointer, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
 
             return new LoreLensResult(
                 QueryText: queryText,
                 Retrieved: matches.Count,
+                RuntimeFingerprint: $"lore-lens:{VectorProfileName}",
                 VectorProfile: VectorProfileName,
                 AppliedFilters: appliedFilters,
                 PackProfileIds: packProfiles,
+                SourcePointers: sourcePointers,
                 Matches: matches,
                 GeneratedAtUtc: DateTimeOffset.UtcNow);
         }
