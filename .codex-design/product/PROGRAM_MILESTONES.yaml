@@ -109,6 +109,30 @@ groups:
       mapped_worklist_id: WL-092
       resolved_on: '2026-03-10'
       resolution_note: Original uncovered-scope publication for group-level asset review/publication seams is covered by queued backlog item WL-092 under C3/P3; milestone mapping is explicit.
+    - candidate_id: 28
+      finding_key: project.milestone_coverage_incomplete
+      scope: project:hub
+      title: Complete project milestone registry.
+      status: resolved
+      mapped_worklist_id: WL-091
+      resolved_on: '2026-03-10'
+      resolution_note: Hub milestone coverage is fully materialized in the project registry with owner/completion/ETA/confidence fields plus executable queue linkage.
+    - candidate_id: 26
+      finding_key: project.uncovered_scope
+      scope: project:hub
+      title: Materialize uncovered scope for additional Hub milestone families beyond queued work.
+      status: resolved
+      mapped_worklist_id: WL-093
+      resolved_on: '2026-03-10'
+      resolution_note: Additional Hub milestone-family scope is materialized through executable queue item WL-092 and linked publication mappings.
+    - candidate_id: 4339
+      finding_key: project.queue_exhausted_with_uncovered_scope
+      scope: project:hub
+      title: Queue uncovered scope for `chummer-hub-registry` split boundary around catalog/publication/installs/runtime heads.
+      status: resolved
+      mapped_worklist_id: WL-085
+      resolved_on: '2026-03-10'
+      resolution_note: Hub-registry split scope is already carried by queued backlog item WL-085, with companion lockstep blockers WL-089/WL-090; stale queue overlay prompt retired.
     executable_queue:
     - milestone_id: P3
       worklist_id: WL-092
