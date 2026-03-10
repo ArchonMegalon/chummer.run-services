@@ -95,6 +95,7 @@ internal static class CompatibilityVerification
         AssertEquivalentShape(typeof(PersonaMemoryResult), typeof(RunMemoryContracts.PersonaMemoryResult));
         AssertEquivalentShape(typeof(SpiderObservation), typeof(RunSpiderContracts.SpiderObservation));
         AssertEquivalentShape(typeof(PolicyDecision), typeof(RunSpiderContracts.PolicyDecision));
+        AssertEquivalentShape(typeof(SpiderTacticalPayload), typeof(RunSpiderContracts.SpiderTacticalPayload));
         AssertEquivalentShape(typeof(RuntimeDocQuery), typeof(RunDocsContracts.RuntimeDocQuery));
 
         VerificationAssert.True(
@@ -128,6 +129,7 @@ internal static class CompatibilityVerification
         AssertEquivalentShape(typeof(RunMemoryContracts.PersonaMemoryResult), typeof(RunAiContracts.PersonaMemoryResult));
         AssertEquivalentShape(typeof(RunSpiderContracts.SpiderObservation), typeof(RunAiContracts.SpiderObservation));
         AssertEquivalentShape(typeof(RunSpiderContracts.PolicyDecision), typeof(RunAiContracts.PolicyDecision));
+        AssertEquivalentShape(typeof(RunSpiderContracts.SpiderTacticalPayload), typeof(RunAiContracts.SpiderTacticalPayload));
         AssertEquivalentShape(typeof(RunDocsContracts.RuntimeDocQuery), typeof(RunAiContracts.RuntimeDocQuery));
 
         VerificationAssert.True(

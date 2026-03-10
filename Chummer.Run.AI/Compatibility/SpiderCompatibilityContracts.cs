@@ -70,6 +70,21 @@ internal sealed record SpiderActionExecutionState(
     string? AuditEventId = null,
     string? Notes = null);
 
+[Obsolete("Use Chummer.Run.Contracts.Spider.SpiderTacticalPayload.")]
+internal sealed record SpiderTacticalPayload(
+    string Workflow = "ooda",
+    string Observe = "",
+    string Orient = "",
+    string Decide = "",
+    string Act = "",
+    string DecisionTier = "fast",
+    int? SignalConfidence = null,
+    int? BudgetRemainingThisMinute = null,
+    int? BudgetLimitPerMinute = null,
+    bool BudgetAllowed = true,
+    bool IsStaleDraft = false,
+    string DraftState = "active");
+
 [Obsolete("Use Chummer.Run.Contracts.Spider.PolicyDecision.")]
 internal sealed record PolicyDecision(
     string SessionId,
@@ -103,7 +118,8 @@ internal sealed record SpiderTacticalCard(
     IReadOnlyList<EvidencePointer> Evidence,
     DateTimeOffset CreatedAtUtc,
     IReadOnlyList<SpiderActionExecutionState>? ActionExecutions = null,
-    DateTimeOffset? StaleAfterUtc = null);
+    DateTimeOffset? StaleAfterUtc = null,
+    SpiderTacticalPayload? Payload = null);
 
 [Obsolete("Use Chummer.Run.Contracts.Spider.DeliveryOutboxMessage.")]
 internal sealed record DeliveryOutboxMessage(

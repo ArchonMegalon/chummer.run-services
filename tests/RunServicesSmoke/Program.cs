@@ -1088,6 +1088,12 @@ void VerifySpiderWorkflow()
     Assert(message.Card.Actions.Any(action => action.ActionId == "prep-matrix-exit"), "spider cards should expose one-tap tactical actions");
     Assert(message.Card.Actions.Any(action => action.ActionId == "reveal-threat"), "deep Spider routing should preserve threat reveal actions");
     Assert(message.Card.Evidence.Any(pointer => pointer.Kind == "observation"), "spider cards should carry provenance pointers");
+    Assert(message.Card.Payload is not null, "spider cards should include structured tactical payload metadata");
+    Assert(message.Card.Payload!.Workflow == "ooda", "spider tactical payload should use the OODA workflow marker");
+    Assert(message.Card.Payload.DecisionTier == "deep", "spider tactical payload should preserve decision tier");
+    Assert(message.Card.Payload.BudgetLimitPerMinute >= 1, "spider tactical payload should include interruption budget limit");
+    Assert(message.Card.Payload.BudgetRemainingThisMinute >= 0, "spider tactical payload should include remaining interruption budget");
+    Assert(!message.Card.Payload.IsStaleDraft, "new spider tactical cards should start active");
     Assert(message.Content.Contains("tier=deep", StringComparison.Ordinal), "spider outbox payload should note the deep-decision tier");
 
     var prepResult = controller.ExecuteAction(
@@ -1155,6 +1161,42 @@ void VerifySpiderWorkflow()
     var actionMessages = outbox.GetForScene("session_spider", "dockside", "rev-7");
     Assert(actionMessages.Count == 3, "spider action follow-ups should stay inside the scene outbox flow");
     Assert(actionMessages.Count(item => item.Card?.Tags.Contains("action-follow-up", StringComparer.Ordinal) == true) == 2, "follow-up spider actions should be represented as outbox cards");
+
+    outbox.Enqueue(new DeliveryOutboxCreateRequest(
+        SessionId: "session_spider",
+        SceneId: "dockside",
+        SceneRevision: "rev-8",
+        Channel: "ops-board",
+        Content: "manual test card for rev-8",
+        ApprovalState: "pending",
+        AutonomyMode: "Tactical",
+        Ttl: TimeSpan.FromMinutes(8),
+        Card: new SpiderTacticalCard(
+            CardId: Guid.NewGuid().ToString("N"),
+            SessionId: "session_spider",
+            SceneId: "dockside",
+            SceneRevision: "rev-8",
+            CardKind: "tactical-note",
+            Title: "Revision 8 note",
+            Summary: "new revision note",
+            InterruptionLevel: InterruptionLevel.Tactical,
+            Status: "pending",
+            ProjectionFingerprint: "manual",
+            Tags: ["test"],
+            Actions: Array.Empty<SpiderTacticalAction>(),
+            Evidence: Array.Empty<EvidencePointer>(),
+            CreatedAtUtc: DateTimeOffset.UtcNow,
+            ActionExecutions: Array.Empty<SpiderActionExecutionState>(),
+            StaleAfterUtc: DateTimeOffset.UtcNow.AddMinutes(8),
+            Payload: new SpiderTacticalPayload(DecisionTier: "test"))));
+
+    var revisionEightMessages = outbox.GetForScene("session_spider", "dockside", "rev-8");
+    Assert(revisionEightMessages.Count >= 1, "revision switch should project active messages for the newer scene revision");
+    var olderRevisionMessages = outbox.GetForScene("session_spider", "dockside", "rev-7");
+    Assert(olderRevisionMessages.Count == 0, "stale revision drafts should be invalidated from active outbox views");
+    var staleOriginal = outbox.GetById(message.Id);
+    Assert(staleOriginal?.Card?.Status == "stale", "older revision spider cards should be marked stale after invalidation");
+    Assert(staleOriginal?.Card?.Payload?.IsStaleDraft == true, "stale invalidation should mark tactical payload stale state");
 }
 
 void VerifyLoreAndPersonaWorkflow()
