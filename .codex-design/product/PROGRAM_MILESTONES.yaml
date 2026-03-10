@@ -124,3 +124,8 @@ groups:
       objective: Reconcile resurfaced queue publication requesting milestone mapping for the `chummer-media-factory` scaffold render-only asset/job boundary split against completed boundary work.
       status: done
       resolution_note: Queue prompt is covered by completed boundary split and reconciliation work (WL-088, WL-095, WL-098, WL-102, WL-104); stale add-mapping overlay item retired.
+    - milestone_id: P6
+      worklist_id: WL-112
+      objective: Reconcile resurfaced queue publication requesting milestone mapping for the `chummer-hub-registry` scaffold catalog/publication/install/runtime-head boundary against existing executable Hub backlog.
+      status: done
+      resolution_note: Queue prompt is already covered by existing Hub executable work (WL-085, WL-091, WL-093, WL-101); stale duplicate add-mapping overlay item retired.
