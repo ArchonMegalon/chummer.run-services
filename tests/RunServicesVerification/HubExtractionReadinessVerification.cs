@@ -12,6 +12,7 @@ internal static class HubExtractionReadinessVerification
     {
         VerifyRegistryBoundaryReadiness();
         VerifyMediaBoundaryReadiness();
+        VerifyDesignMirrorReadiness();
         VerifyAcceptanceDocument();
         VerifyMilestoneMapping();
     }
@@ -94,6 +95,19 @@ internal static class HubExtractionReadinessVerification
             "Chummer.Media.Contracts must remain dependency-light with no package references.");
     }
 
+    private static void VerifyDesignMirrorReadiness()
+    {
+        VerifyMirrorFile(
+            Path.Combine(RepoRoot, ".codex-design", "product", "README.md"),
+            "Project Chummer");
+        VerifyMirrorFile(
+            Path.Combine(RepoRoot, ".codex-design", "repo", "IMPLEMENTATION_SCOPE.md"),
+            "Run-services implementation scope");
+        VerifyMirrorFile(
+            Path.Combine(RepoRoot, ".codex-design", "review", "REVIEW_CONTEXT.md"),
+            "Generic review checklist");
+    }
+
     private static void VerifyAcceptanceDocument()
     {
         var acceptancePath = Path.Combine(RepoRoot, "docs", "HUB_EXTRACTION_ACCEPTANCE.md");
@@ -108,6 +122,7 @@ internal static class HubExtractionReadinessVerification
                      "WL-150",
                      "WL-151",
                      "WL-153",
+                     "WL-155",
                      "WL-086",
                      "WL-118",
                      "WL-120",
@@ -126,6 +141,7 @@ internal static class HubExtractionReadinessVerification
                      "4338",
                      "4334",
                      "4339",
+                     "11709",
                      "1926",
                      "3948",
                      "4367",
@@ -146,6 +162,9 @@ internal static class HubExtractionReadinessVerification
                      "CompatibilityVerification.cs",
                      "LEGACY_INTEROP_BOUNDARY.md",
                      "legacy-interop-boundary.manifest",
+                     ".codex-design/product/README.md",
+                     ".codex-design/repo/IMPLEMENTATION_SCOPE.md",
+                     ".codex-design/review/REVIEW_CONTEXT.md",
                      "PROGRAM_MILESTONES.yaml",
                      "scripts/ai/verify.sh"
                  })
@@ -189,6 +208,7 @@ internal static class HubExtractionReadinessVerification
             "WL-151",
             "WL-152",
             "WL-153",
+            "WL-155",
             "WL-086",
             "WL-118",
             "WL-120",
@@ -201,8 +221,12 @@ internal static class HubExtractionReadinessVerification
             "WL-111",
             "WL-125",
             "WL-137",
-            "WL-140");
+            "WL-140",
+            ".codex-design/product/README.md",
+            ".codex-design/repo/IMPLEMENTATION_SCOPE.md",
+            ".codex-design/review/REVIEW_CONTEXT.md");
         AssertSectionContainsCandidate(p0Section, "P0", 25, "project.uncovered_scope");
+        AssertSectionContainsCandidate(p0Section, "P0", 11709, "project.design_mirror_missing_or_stale");
         AssertSectionContainsCandidate(p0Section, "P0", 4333, "project.uncovered_scope");
         AssertSectionContainsCandidate(p0Section, "P0", 4338, "project.queue_exhausted_with_uncovered_scope");
         AssertSectionContainsCandidate(p0Section, "P0", 4334, "project.uncovered_scope");
@@ -319,6 +343,16 @@ internal static class HubExtractionReadinessVerification
         {
             return null;
         }
+    }
+
+    private static void VerifyMirrorFile(string path, string requiredToken)
+    {
+        VerificationAssert.True(File.Exists(path), $"Required design mirror file '{path}' must exist.");
+
+        var text = File.ReadAllText(path);
+        VerificationAssert.True(
+            text.Contains(requiredToken, StringComparison.Ordinal),
+            $"Design mirror file '{path}' must retain token '{requiredToken}'.");
     }
 
     private static string ResolveRepoRoot()

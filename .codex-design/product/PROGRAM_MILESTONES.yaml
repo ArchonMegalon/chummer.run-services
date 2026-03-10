@@ -300,6 +300,9 @@ repo_execution_tracks:
     - docs/HUB_EXTRACTION_ACCEPTANCE.md
     - docs/legacy-interop-boundary.manifest
     - docs/LEGACY_INTEROP_BOUNDARY.md
+    - .codex-design/product/README.md
+    - .codex-design/repo/IMPLEMENTATION_SCOPE.md
+    - .codex-design/review/REVIEW_CONTEXT.md
     verification:
     - tests/RunServicesVerification/HubExtractionReadinessVerification.cs
     - tests/RunServicesVerification/CompatibilityVerification.cs
@@ -316,6 +319,7 @@ repo_execution_tracks:
     - WL-151
     - WL-152
     - WL-153
+    - WL-155
     completed_dependency_backlog:
     - WL-086
     - WL-088
@@ -388,6 +392,9 @@ repo_execution_tracks:
     - candidate_id: 4339
       finding_key: project.queue_exhausted_with_uncovered_scope
       disposition: covered_by_hub_registry_package_seam_acceptance_dependency
+    - candidate_id: 11709
+      finding_key: project.design_mirror_missing_or_stale
+      disposition: covered_by_repo_local_design_mirror_acceptance_dependency
   - id: P1
     parent_milestone: C0
     title: Relay/runtime lockstep alignment
