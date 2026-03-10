@@ -78,12 +78,16 @@ groups:
       - media seam ownership still shared with run-services
     auditor_publication:
       candidate_id: 35
-      finding_key: group.milestone_coverage_incomplete
+      finding_key: group.milestone_coverage_complete
       title: Complete group milestone registry
       detail: Finish group milestone mapping for chummer-vnext and tie tasks to group
         phases.
       severity: medium
       published_at: '2026-03-09T12:56:33Z'
+      resolution_status: resolved
+      resolved_at: '2026-03-10'
+      resolution_note: Milestone registry coverage is complete; completion/ETA/owner/blocker
+        truth is published for all active milestones.
     executable_queue:
     - milestone_id: P4
       worklist_id: WL-D006
@@ -97,60 +101,25 @@ groups:
     - milestone_id: P4
       worklist_id: WL-D008
       objective: Publish approved design mirror subsets into each code repo for worker execution and GitHub review against repo-local canon.
-      status: queued
+      status: blocked
       backlog_ref: products/chummer/sync/LOCAL_MIRROR_PUBLISH_BACKLOG.md
     - milestone_id: P4
       worklist_id: WL-D009
       objective: Keep ownership matrix, contract canon, blockers, and milestone truth current throughout the split wave with dated maintenance updates.
-      status: queued
+      status: in_progress
       backlog_ref: products/chummer/sync/TRUTH_MAINTENANCE_BACKLOG.md
     - milestone_id: P4
       worklist_id: WL-D010
       objective: Execute the media-factory review-template mirror unblock queue so review guidance reaches repo-local parity as soon as provisioning is available.
-      status: queued
+      status: blocked
       backlog_ref: products/chummer/sync/REVIEW_TEMPLATE_MIRROR_UNBLOCK_BACKLOG.md
-    - milestone_id: P6
-      worklist_id: WL-109
-      objective: Reconcile resurfaced queue publication for the missing `Chummer.Media.Contracts` package seam by mapping it to completed package-boundary work.
-      status: done
-      resolution_note: Queue prompt is covered by completed run-services seam work (WL-095 and WL-103); stale add-mapping overlay item retired.
-    - milestone_id: P6
-      worklist_id: WL-110
-      objective: Reconcile resurfaced queue publication requesting milestone mapping for `Chummer.Run.Contracts.Media` render-only vs orchestration DTO split against completed boundary work.
-      status: done
-      resolution_note: Queue prompt is covered by completed split and naming isolation work (WL-088, WL-095, WL-102, WL-104); stale add-mapping overlay item retired.
-    - milestone_id: P6
-      worklist_id: WL-111
-      objective: Reconcile resurfaced queue publication requesting milestone mapping for the `chummer-media-factory` scaffold render-only asset/job boundary split against completed boundary work.
-      status: done
-      resolution_note: Queue prompt is covered by completed boundary split and reconciliation work (WL-088, WL-095, WL-098, WL-102, WL-104); stale add-mapping overlay item retired.
-    - milestone_id: P6
-      worklist_id: WL-112
-      objective: Reconcile resurfaced queue publication requesting milestone mapping for the `chummer-hub-registry` scaffold catalog/publication/install/runtime-head boundary against existing executable Hub backlog.
-      status: done
-      resolution_note: Queue prompt is already covered by existing Hub executable work (WL-085, WL-091, WL-093, WL-101); stale duplicate add-mapping overlay item retired.
-    - milestone_id: P4
-      worklist_id: WL-113
-      objective: Reconcile resurfaced queue publication for dedicated `Chummer.Play.Contracts` plus `/api/play/*` seam milestone mapping/public-backlog prompts against completed hosted play boundary work.
-      status: done
-      resolution_note: Queue prompts are already covered by completed hosted play seam work (WL-086 and WL-096); stale duplicate play overlay items retired.
-    - milestone_id: P3
-      worklist_id: WL-114
-      objective: Reconcile resurfaced queue publication for group-level asset review/publication seam milestone mapping prompts against existing executable backlog.
-      status: done
-      resolution_note: Queue prompts are already covered by executable asset review backlog work (WL-092) and prior reconciliation (WL-100); stale duplicate overlay items retired.
-    - milestone_id: P6
-      worklist_id: WL-116
-      objective: Reconcile resurfaced queue publication requesting dependency-light media DTO ownership boundaries against completed package split work.
-      status: done
-      resolution_note: Queue prompt is already covered by completed media contract boundary work (WL-088, WL-095, WL-104); stale duplicate overlay item retired after confirming `Chummer.Media.Contracts` remains dependency-free and play/session-policy independent.
-    - milestone_id: P4
-      worklist_id: WL-117
-      objective: Reconcile resurfaced queue publication for hub milestone-coverage completion against already-completed registry truth work.
-      status: done
-      resolution_note: Queue prompt is already satisfied by completed hub milestone coverage modeling (WL-091, with prior candidate-28 reconciliation in WL-101); stale duplicate overlay item retired.
+    - milestone_id: P0
+      worklist_id: WL-089
+      objective: Map Contract Reset blockers into explicit Hub acceptance backlog for package seams and extraction readiness checks.
+      status: queued
+      resolution_note: Tracks repo-local acceptance checks for contract-reset exit criteria across run-services, hub-registry, and media-factory seams.
     - milestone_id: P1
-      worklist_id: WL-118
-      objective: Keep compatibility wrappers server-side only during migration and stop exposing them as a peer contract surface.
-      status: done
-      resolution_note: Removed `SessionOverlayEventDto` compatibility DTO exposure from `Chummer.Run.AI.Compatibility`, verified canonical relay envelope usage in verification, and retired the corresponding stale queue overlay item.
+      worklist_id: WL-090
+      objective: Map relay/runtime alignment into explicit Hub lockstep backlog for session events and runtime bundle heads.
+      status: queued
+      resolution_note: Tracks lockstep verification checkpoints across canonical `session_events_vnext` and `runtime_dtos_vnext` consumption paths.
