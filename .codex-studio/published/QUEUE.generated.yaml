@@ -2,6 +2,5 @@ mode: prepend
 items:
 - Keep finalized render requests/results, manifests, and lifecycle state in the future media package; keep news/shadowfeed/NPC message drafting, approvals policy, and delivery state in run-services orchestration contracts.
 - Keep registry, relay, Spider, media, and identity in the hosted repo and move legacy app/tooling surfaces into a separate legacy or interoperability boundary.
-- Sync the approved Chummer design bundle into `hub` under `.codex-design/` and refresh repo-local review context.
 - Keep compatibility wrappers server-side only during migration and stop exposing them as a peer contract surface.
 - Break the catch-all contract file into narrower hosted contract families for relay, memory, media, docs, and AI gateway surfaces.
