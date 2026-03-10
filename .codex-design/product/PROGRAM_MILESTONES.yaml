@@ -293,6 +293,7 @@ repo_execution_tracks:
     contract_sets:
     - hub_registry_vnext
     - media_execution_vnext
+    - play_api_vnext
     blockers_addressed:
     - BLK-002
     acceptance_artifacts:
@@ -302,11 +303,13 @@ repo_execution_tracks:
     verification:
     - tests/RunServicesVerification/HubExtractionReadinessVerification.cs
     - tests/RunServicesVerification/CompatibilityVerification.cs
+    - tests/RunServicesSmoke/Program.cs
     - bash scripts/ai/verify.sh
     executable_backlog:
     - WL-089
     - WL-121
     - WL-131
+    - WL-148
     auditor_findings:
     - candidate_id: 25
       finding_key: project.uncovered_scope
@@ -320,6 +323,12 @@ repo_execution_tracks:
     - candidate_id: 21924
       finding_key: project.media_contracts_mix_render_and_narrative
       disposition: covered_by_render_only_media_package_acceptance_and_verification
+    - candidate_id: 4333
+      finding_key: project.uncovered_scope
+      disposition: covered_by_hosted_play_package_api_seam_acceptance_dependency
+    - candidate_id: 4338
+      finding_key: project.queue_exhausted_with_uncovered_scope
+      disposition: covered_by_hosted_play_package_api_seam_acceptance_dependency
   - id: P1
     parent_milestone: C0
     title: Relay/runtime lockstep alignment
