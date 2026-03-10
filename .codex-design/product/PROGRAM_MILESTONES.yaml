@@ -196,3 +196,15 @@ current_release_blockers:
   - A2
   - C1
   - D1
+
+executable_milestone_queue:
+  - id: P6
+    milestone: C1
+    status: mapped
+    queue_work:
+      - WL-095
+      - WL-103
+      - WL-109
+      - WL-123
+    notes:
+      - Chummer.Media.Contracts package seam and media-factory extraction mapping are represented as executable backlog.
