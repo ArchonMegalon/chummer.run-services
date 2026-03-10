@@ -5,8 +5,6 @@ items:
 - Publish or append runnable backlog for The `chummer-media-factory` split exists as a scaffold, but not yet as a render-only asset/job boundary separated from orchestration and narrative-authoring DTOs..
 - Publish or append runnable backlog for The `chummer-hub-registry` split exists as a scaffold, but not yet as a clean repo/package boundary around catalog, publication, installs, and runtime bundle heads..
 - Isolate renderer/storage/job surfaces so a dedicated media-factory repo can own assets, jobs, previews, TTL, retention, and lineage without Spider, lore, or session relay code.
-- Publish or append runnable backlog for Group-level asset review and publication seams still need explicit milestone mapping..
-- Add milestone mapping or executable queue work for Group-level asset review and publication seams still need explicit milestone mapping..
 - Keep finalized render requests/results, manifests, and lifecycle state in the future media package; keep news/shadowfeed/NPC message drafting, approvals policy, and delivery state in run-services orchestration contracts.
 - Publish or append runnable backlog for Additional Hub milestone families beyond the current queued work remain unmaterialized..
 - Add milestone mapping or executable queue work for Additional Hub milestone families beyond the current queued work remain unmaterialized..

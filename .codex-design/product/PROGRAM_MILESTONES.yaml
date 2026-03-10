@@ -134,3 +134,8 @@ groups:
       objective: Reconcile resurfaced queue publication for dedicated `Chummer.Play.Contracts` plus `/api/play/*` seam milestone mapping/public-backlog prompts against completed hosted play boundary work.
       status: done
       resolution_note: Queue prompts are already covered by completed hosted play seam work (WL-086 and WL-096); stale duplicate play overlay items retired.
+    - milestone_id: P3
+      worklist_id: WL-114
+      objective: Reconcile resurfaced queue publication for group-level asset review/publication seam milestone mapping prompts against existing executable backlog.
+      status: done
+      resolution_note: Queue prompts are already covered by executable asset review backlog work (WL-092) and prior reconciliation (WL-100); stale duplicate overlay items retired.
