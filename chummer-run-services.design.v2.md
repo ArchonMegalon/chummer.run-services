@@ -443,7 +443,7 @@ If the scene changes, old drafts must become `stale` automatically and not be se
 
 ## 9. Session sync design
 
-The relay accepts only `SessionOverlayEventDto` deltas.
+The relay accepts canonical `SessionEventEnvelope` deltas.
 
 Examples:
 - spend edge

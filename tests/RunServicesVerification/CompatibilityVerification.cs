@@ -32,6 +32,7 @@ internal static class CompatibilityVerification
         VerifyLegacyAiCompatibilityShapes();
         VerifyMediaCompatibilityShapes();
         VerifyRegistryCompatibilityShapes();
+        VerifySessionOverlayWrapperIsServerOnly();
         VerifyLegacyInteropBoundary();
     }
 
@@ -145,6 +146,16 @@ internal static class CompatibilityVerification
         AssertEquivalentShape(typeof(RegistryHubInstallEvent), typeof(RunAiContracts.HubInstallEvent));
         AssertEquivalentShape(typeof(RegistryHubReviewRequest), typeof(RunAiContracts.HubReviewRequest));
         AssertEquivalentShape(typeof(RegistryHubReviewResponse), typeof(RunAiContracts.HubReviewResponse));
+    }
+
+    private static void VerifySessionOverlayWrapperIsServerOnly()
+    {
+        VerificationAssert.True(
+            typeof(RunRelayContracts.SessionEventEnvelope).Assembly.GetType("Chummer.Run.Contracts.Relay.SessionOverlayEventDto") is null,
+            "Chummer.Run.Contracts must not expose legacy session overlay wrappers.");
+        VerificationAssert.True(
+            typeof(SessionEventEnvelope).Assembly.GetType("Chummer.Play.Contracts.Relay.SessionOverlayEventDto") is null,
+            "Chummer.Play.Contracts must not expose legacy session overlay wrappers.");
     }
 
     private static void VerifyLegacyInteropBoundary()

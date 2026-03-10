@@ -9,6 +9,5 @@ items:
 - Sync the approved Chummer design bundle into `hub` under `.codex-design/` and refresh repo-local review context.
 - Publish or append runnable backlog for Contract reset and relay/runtime alignment are not yet represented as explicit Hub milestones..
 - Add milestone mapping or executable queue work for Contract reset and relay/runtime alignment are not yet represented as explicit Hub milestones..
-- Keep compatibility wrappers server-side only during migration and stop exposing them as a peer contract surface.
 - Break the catch-all contract file into narrower hosted contract families for relay, memory, media, docs, and AI gateway surfaces.
 - Move render/job/asset lifecycle DTOs toward `Chummer.Media.Contracts` and keep news/shadowfeed/NPC message drafting payloads in run-services orchestration contracts.

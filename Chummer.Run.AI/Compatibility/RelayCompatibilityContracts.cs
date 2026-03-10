@@ -62,29 +62,6 @@ internal sealed record SessionRuntimeBundleDto(
     string ContractFamily = "runtime_dtos_vnext",
     string RuntimeDtoKind = "session-runtime-bundle");
 
-[Obsolete("Use Chummer.Run.Contracts.Relay.SessionOverlayEventDto.")]
-internal sealed record SessionOverlayEventDto(
-    string SessionId,
-    string SceneId,
-    string EventType,
-    string Payload,
-    DateTimeOffset AtUtc,
-    string EventId,
-    string? SceneRevision = null,
-    string? IdempotencyKey = null)
-{
-    public Chummer.Run.Contracts.Relay.SessionEventEnvelope ToCanonical() =>
-        new(
-            SessionId,
-            SceneId,
-            EventType,
-            Payload,
-            AtUtc,
-            EventId,
-            SceneRevision,
-            IdempotencyKey);
-}
-
 [Obsolete("Use Chummer.Run.Contracts.Relay.SessionRelayMergeResponse.")]
 internal sealed record SessionRelayMergeResult(
     string SessionId,
