@@ -11,5 +11,6 @@ await OfflineSyncVerification.RunAsync();
 await PipelineProjectionVerification.RunAsync();
 await StateStoreBackupVerification.RunAsync();
 CompatibilityVerification.Run();
+HubExtractionReadinessVerification.Run();
 
 Console.WriteLine("run-services verification passed");

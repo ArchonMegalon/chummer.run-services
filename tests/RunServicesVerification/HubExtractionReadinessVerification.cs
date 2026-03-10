@@ -1,0 +1,144 @@
+using System.IO;
+using System.Reflection;
+using System.Xml.Linq;
+
+namespace RunServicesVerification;
+
+internal static class HubExtractionReadinessVerification
+{
+    private static readonly string RepoRoot = ResolveRepoRoot();
+
+    public static void Run()
+    {
+        VerifyRegistryBoundaryReadiness();
+        VerifyMediaBoundaryReadiness();
+        VerifyAcceptanceDocument();
+    }
+
+    private static void VerifyRegistryBoundaryReadiness()
+    {
+        var registryProject = XDocument.Load(Path.Combine(RepoRoot, "Chummer.Run.Registry", "Chummer.Run.Registry.csproj"));
+        var projectReferences = registryProject
+            .Descendants("ProjectReference")
+            .Select(static element => (string?)element.Attribute("Include"))
+            .Where(static value => !string.IsNullOrWhiteSpace(value))
+            .Select(static value => value!)
+            .ToArray();
+
+        VerificationAssert.Equal(1, projectReferences.Length, "Chummer.Run.Registry should keep a single project-reference seam while Hub extraction is in progress.");
+        VerificationAssert.True(
+            projectReferences[0].EndsWith(@"Chummer.Run.Contracts\Chummer.Run.Contracts.csproj", StringComparison.Ordinal),
+            "Chummer.Run.Registry should consume registry/publication DTOs only through Chummer.Run.Contracts.");
+
+        var runApiAssembly = AppDomain.CurrentDomain.GetAssemblies()
+            .FirstOrDefault(static assembly => string.Equals(assembly.GetName().Name, "Chummer.Run.Api", StringComparison.Ordinal))
+            ?? TryLoadAssembly("Chummer.Run.Api");
+        VerificationAssert.NotNull(runApiAssembly, "RunServicesVerification should be able to load Chummer.Run.Api for Hub readiness checks.");
+
+        VerificationAssert.True(
+            runApiAssembly!.GetType("Chummer.Run.Api.Controllers.PublicationsController") is null,
+            "Chummer.Run.Api must stay free of publication controllers for hub-registry extraction readiness.");
+        VerificationAssert.True(
+            runApiAssembly.GetType("Chummer.Run.Api.Services.PublicationWorkflowService") is null,
+            "Chummer.Run.Api must stay free of publication workflow ownership for hub-registry extraction readiness.");
+    }
+
+    private static void VerifyMediaBoundaryReadiness()
+    {
+        var mediaContractsAssembly = typeof(Chummer.Media.Contracts.AssetLifecyclePolicy).Assembly;
+        var mediaContractsTypeNames = mediaContractsAssembly.GetTypes().Select(static type => type.Name).ToHashSet(StringComparer.Ordinal);
+
+        foreach (var forbiddenMediaType in new[]
+                 {
+                     "PortraitForgeRequest",
+                     "PortraitForgeResult",
+                     "NewsBriefRequest",
+                     "NewsBriefResult",
+                     "ShadowfeedRequest",
+                     "ShadowfeedResult",
+                     "NpcVideoMessageRequest",
+                     "NpcVideoMessageResult"
+                 })
+        {
+            VerificationAssert.True(
+                !mediaContractsTypeNames.Contains(forbiddenMediaType),
+                $"Chummer.Media.Contracts must remain render-only and must not expose orchestration type '{forbiddenMediaType}'.");
+        }
+
+        var runContractsAssembly = typeof(Chummer.Run.Contracts.Media.NewsBriefRequest).Assembly;
+        var runContractsTypeNames = runContractsAssembly.GetTypes().Select(static type => type.FullName ?? type.Name).ToHashSet(StringComparer.Ordinal);
+
+        foreach (var forbiddenRunType in new[]
+                 {
+                     "Chummer.Run.Contracts.Media.AssetLifecyclePolicy",
+                     "Chummer.Run.Contracts.Media.AssetLifecycleMutationRequest",
+                     "Chummer.Run.Contracts.Media.AssetRenderResult",
+                     "Chummer.Run.Contracts.Media.MediaRenderJobEnqueueRequest",
+                     "Chummer.Run.Contracts.Media.MediaRenderJobStatus",
+                     "Chummer.Run.Contracts.Media.PacketFactoryRequest",
+                     "Chummer.Run.Contracts.Media.RouteCinemaRequest"
+                 })
+        {
+            VerificationAssert.True(
+                !runContractsTypeNames.Contains(forbiddenRunType),
+                $"Chummer.Run.Contracts.Media must not regrow render-only ownership via '{forbiddenRunType}'.");
+        }
+
+        var mediaContractsProject = XDocument.Load(Path.Combine(RepoRoot, "Chummer.Media.Contracts", "Chummer.Media.Contracts.csproj"));
+        VerificationAssert.True(
+            !mediaContractsProject.Descendants("ProjectReference").Any(),
+            "Chummer.Media.Contracts must remain dependency-light with no project references.");
+        VerificationAssert.True(
+            !mediaContractsProject.Descendants("PackageReference").Any(),
+            "Chummer.Media.Contracts must remain dependency-light with no package references.");
+    }
+
+    private static void VerifyAcceptanceDocument()
+    {
+        var acceptancePath = Path.Combine(RepoRoot, "docs", "HUB_EXTRACTION_ACCEPTANCE.md");
+        VerificationAssert.True(File.Exists(acceptancePath), "Hub extraction acceptance document must exist.");
+
+        var acceptanceText = File.ReadAllText(acceptancePath);
+        foreach (var requiredToken in new[]
+                 {
+                     "WL-089",
+                     "Chummer.Run.Registry",
+                     "Chummer.Media.Contracts",
+                     "legacy-interop-boundary.manifest",
+                     "scripts/ai/verify.sh"
+                 })
+        {
+            VerificationAssert.True(
+                acceptanceText.Contains(requiredToken, StringComparison.Ordinal),
+                $"Hub extraction acceptance document must mention '{requiredToken}'.");
+        }
+    }
+
+    private static Assembly? TryLoadAssembly(string assemblyName)
+    {
+        try
+        {
+            return Assembly.Load(assemblyName);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static string ResolveRepoRoot()
+    {
+        var current = new DirectoryInfo(AppContext.BaseDirectory);
+        while (current is not null)
+        {
+            if (File.Exists(Path.Combine(current.FullName, "Chummer.Run.sln")))
+            {
+                return current.FullName;
+            }
+
+            current = current.Parent;
+        }
+
+        throw new InvalidOperationException("Unable to locate repository root from test host.");
+    }
+}
