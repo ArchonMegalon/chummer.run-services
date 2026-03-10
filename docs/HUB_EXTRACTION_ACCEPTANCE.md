@@ -3,6 +3,7 @@
 `WL-089` closes the Contract Reset follow-up for Hub acceptance by turning split blockers into repo-local verification checks.
 `WL-148` extends that acceptance lane so hosted play package/API seam findings remain explicit extraction-readiness dependencies instead of resurfacing as uncovered Hub scope.
 `WL-149` extends the same acceptance lane so resurfaced `chummer-hub-registry` package-boundary findings stay tied to the completed registry extraction seam instead of reopening queue coverage.
+`WL-150` extends the same acceptance lane so resurfaced `chummer-media-factory` render-only boundary findings stay tied to the completed media extraction seam instead of reopening queue coverage.
 The explicit executable mapping for this acceptance lane lives in `.codex-design/product/PROGRAM_MILESTONES.yaml` under `repo_execution_tracks -> project: hub -> P0`.
 
 The acceptance checks for this repo are:
@@ -20,8 +21,9 @@ This closes auditor findings `4333` and `4338` by keeping Hub extraction accepta
 `Chummer.Play.Contracts` remains the canonical hosted play package, `docs/legacy-interop-boundary.manifest` keeps it inside the active hosted boundary, `tests/RunServicesVerification/CompatibilityVerification.cs` blocks play-side overlay wrapper regressions and shape drift, and `tests/RunServicesSmoke/Program.cs` keeps hosted play consumers exercised under `scripts/ai/verify.sh`.
 
 4. Media extraction readiness stays explicit.
-This closes auditor findings `8697` and `21924` (`project.media_contracts_mix_render_and_narrative`).
-`Chummer.Media.Contracts` must remain the dependency-light render-only seam with no project or package references. Narrative and delivery orchestration DTOs stay in `Chummer.Run.Contracts.Media`, and the readiness verification blocks render-only DTO families from drifting back across that boundary.
+This closes auditor findings `8667`, `53652`, `8697`, and `21924` across `project.uncovered_scope`, `project.queue_exhausted_with_uncovered_scope`, and `project.media_contracts_mix_render_and_narrative`.
+`Chummer.Media.Contracts` must remain the dependency-light render-only seam with no project or package references, and Hub `P0` stays explicitly dependent on the already-completed media-factory backlog (`WL-088`, `WL-095`, `WL-098`, `WL-102`, `WL-104`, `WL-111`, `WL-125`, `WL-137`, and `WL-140`) instead of treating that boundary as newly uncovered scope.
+Narrative and delivery orchestration DTOs stay in `Chummer.Run.Contracts.Media`, and the readiness verification blocks render-only DTO families from drifting back across that boundary.
 
 5. Group-level publication seams stay mapped.
 This closes auditor finding `2369` (`project.queue_exhausted_with_uncovered_scope`) by keeping the publication lane explicit under `.codex-design/product/PROGRAM_MILESTONES.yaml` `repo_execution_tracks -> project: hub -> P3`.

@@ -312,6 +312,17 @@ repo_execution_tracks:
     - WL-131
     - WL-148
     - WL-149
+    - WL-150
+    completed_dependency_backlog:
+    - WL-088
+    - WL-095
+    - WL-098
+    - WL-102
+    - WL-104
+    - WL-111
+    - WL-125
+    - WL-137
+    - WL-140
     auditor_findings:
     - candidate_id: 25
       finding_key: project.uncovered_scope
@@ -319,6 +330,12 @@ repo_execution_tracks:
     - candidate_id: 4367
       finding_key: project.hub_legacy_host_clutter_present
       disposition: covered_by_legacy_boundary_acceptance_and_verification
+    - candidate_id: 8667
+      finding_key: project.uncovered_scope
+      disposition: covered_by_render_only_media_factory_acceptance_dependency
+    - candidate_id: 53652
+      finding_key: project.queue_exhausted_with_uncovered_scope
+      disposition: covered_by_render_only_media_factory_acceptance_dependency
     - candidate_id: 8697
       finding_key: project.media_contracts_mix_render_and_narrative
       disposition: covered_by_render_only_media_package_acceptance_and_verification
