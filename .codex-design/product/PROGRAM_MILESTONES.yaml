@@ -196,3 +196,27 @@ current_release_blockers:
   - A2
   - C1
   - D1
+
+projects:
+  hub:
+    last_reviewed: 2026-03-10
+    executable_queue:
+      - milestone_id: C0/P0
+        worklist_id: WL-089
+        status: queued
+        objective: Map Contract Reset blockers into explicit Hub acceptance work for package seams and extraction readiness checks.
+        scope:
+          - run-services acceptance checks for package seam consumption
+          - extraction readiness checks for hub-registry and media-factory boundaries
+      - milestone_id: C0/P1
+        worklist_id: WL-090
+        status: done
+        objective: Map relay/runtime alignment into explicit Hub lockstep work for session events and runtime bundle heads.
+        lockstep_contract_sets:
+          - session_events_vnext
+          - runtime_dtos_vnext
+        verification_checkpoints:
+          - tests/RunServicesVerification/RelayVerification.cs
+          - tests/RunServicesVerification/CompatibilityVerification.cs
+          - tests/RunServicesSmoke/Program.cs
+        resolution_note: Relay/session-event and runtime-bundle head flows now carry canonical contract-family markers with verification and smoke checkpoints bound to lockstep coverage.
