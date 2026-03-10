@@ -56,10 +56,10 @@ program_phases:
     - chummer-media-factory
     status: open
     exit:
-    - External integration policy exists centrally.
-    - Every owned LTD is classified by architectural role.
+    - External tools policy exists centrally.
+    - All owned tools are classified by architectural role.
     - System-of-record rules are documented.
-    - Media-factory is included in central design canon and sync.
+    - External integrations are assigned to owning repos.
 - id: B
   title: Surface split completion
   status: open
@@ -119,23 +119,23 @@ program_phases:
     - Media render execution leaves run-services.
     - Media-factory has source, mirrors, milestones, and integration coverage.
   - id: C1b
-    title: Orchestration-side integration adapters
+    title: Orchestration-side external adapters
     owners:
     - chummer.run-services
     status: open
     exit:
-    - Approval, docs/help, survey, and automation bridges are adapter-based.
+    - Approval, docs/help, survey, research, and automation bridges are adapter-based.
+    - Provider routes emit Chummer receipts.
     - No client repo owns third-party provider access.
-    - Non-media vendor routes emit Chummer receipts and kill switches.
   - id: C1c
-    title: Media-side integration adapters
+    title: Media-side external adapters
     owners:
     - chummer-media-factory
     status: open
     exit:
     - Document, preview, route, video, and archive adapters exist behind media-factory.
-    - Provider provenance and retention rules are captured in manifests.
-    - Pending-redemption tools remain optional until verified.
+    - Media provenance is captured in manifests.
+    - Provider choice remains switchable and kill-switchable.
   - id: C2
     title: Run-services shrink
     owners:
@@ -206,15 +206,15 @@ program_phases:
     exit:
     - Publication, installs, reviews, discovery, and compatibility are coherent end-to-end.
   - id: E2b
-    title: Docs and feedback plane complete
+    title: Docs, feedback, and operator projection plane complete
     owners:
     - chummer.run-services
     - chummer-design
     status: open
     exit:
-    - Public docs/help surfaces are integrated.
-    - Survey and curation feedback loops exist.
-    - No docs/help vendor is the canonical architecture source.
+    - Docs/help surfaces are integrated.
+    - Feedback collection loops are integrated.
+    - Operator projection boards exist without becoming systems of record.
   - id: E3
     title: Assistant plane complete
     owners:
@@ -281,190 +281,6 @@ current_release_blockers:
 projects:
   hub:
     executable_queue:
-    - id: P0
-      milestone: C0
-      title: Contract reset acceptance mapping for hosted package seams
-      status: done
-      backlog:
-      - WL-089
-      - WL-121
-      - WL-131
-      contract_sets:
-      - run_orchestration_vnext
-      verification:
-      - tests/RunServicesVerification/DesignMilestoneQueueVerification.cs
-      commands:
-      - bash scripts/ai/verify.sh
-      notes:
-      - Contract reset blockers are represented as explicit Hub acceptance work and extraction-readiness checks.
-      - Queue-exhausted uncovered-scope publications are reconciled against existing runnable backlog entries.
-    - id: P1
-      milestone: C0
-      title: Relay/runtime contract lockstep alignment for hosted bundle heads
-      status: done
-      backlog:
-      - WL-090
-      - WL-121
-      - WL-131
-      contract_sets:
-      - session_events_vnext
-      - runtime_dtos_vnext
-      verification:
-      - tests/RunServicesVerification/RelayVerification.cs
-      - tests/RunServicesVerification/CompatibilityVerification.cs
-      - tests/RunServicesSmoke/Program.cs
-      commands:
-      - bash scripts/ai/verify.sh
-      notes:
-      - Relay/session envelope and runtime DTO families remain lockstep across orchestrator, contracts, and smoke coverage.
-      - Runtime bundle head alignment is mapped as executable backlog instead of implicit milestone text.
-    - id: P13
-      milestone: C0
-      title: Hub milestone coverage completeness and ETA truth mapping
-      status: done
-      backlog:
-      - WL-091
-      - WL-101
-      - WL-117
-      contract_sets:
-      - hub_registry_vnext
-      verification:
-      - tests/RunServicesVerification/DesignMilestoneQueueVerification.cs
-      commands:
-      - bash scripts/ai/verify.sh
-      notes:
-      - Hub milestone coverage is modeled as executable queue truth with non-partial completion and ETA ownership.
-      - Auditor candidate `28` (`project.milestone_coverage_incomplete`) maps to completed backlog and does not reopen implementation scope.
-    - id: P6
-      milestone: C1
-      title: Chummer.Media.Contracts package-only seam for media-factory split
-      status: done
-      backlog:
-      - WL-095
-      - WL-103
-      - WL-109
-      - WL-123
-      - WL-134
-      contract_sets:
-      - media_execution_vnext
-      verification:
-      - tests/RunServicesVerification/CompatibilityVerification.cs
-      - tests/RunServicesVerification/ApprovalAndMediaVerification.cs
-      commands:
-      - bash scripts/ai/verify.sh
-      notes:
-      - Render job, asset, manifest, and lifecycle DTO ownership remains canonical in Chummer.Media.Contracts.
-      - Run-services keeps orchestration-only media drafting and delivery policy DTOs in Chummer.Run.Contracts.Media.
-    - id: P7
-      milestone: C1
-      title: Chummer.Run.Contracts.Media render-only versus orchestration DTO split
-      status: done
-      backlog:
-      - WL-088
-      - WL-102
-      - WL-104
-      - WL-110
-      - WL-124
-      - WL-135
-      - WL-136
-      contract_sets:
-      - media_execution_vnext
-      verification:
-      - tests/RunServicesVerification/CompatibilityVerification.cs
-      - tests/RunServicesVerification/ApprovalAndMediaVerification.cs
-      commands:
-      - bash scripts/ai/verify.sh
-      notes:
-      - Render-only job/asset/lifecycle DTOs stay in Chummer.Media.Contracts for media-factory ownership.
-      - Narrative-generation, delivery, and session-aware orchestration DTOs stay in Chummer.Run.Contracts.Media.
-    - id: P8
-      milestone: C1
-      title: chummer-media-factory scaffold render-only asset/job boundary split
-      status: done
-      backlog:
-      - WL-088
-      - WL-095
-      - WL-098
-      - WL-102
-      - WL-104
-      - WL-111
-      - WL-125
-      - WL-137
-      - WL-140
-      contract_sets:
-      - media_execution_vnext
-      verification:
-      - tests/RunServicesVerification/CompatibilityVerification.cs
-      - tests/RunServicesVerification/ApprovalAndMediaVerification.cs
-      commands:
-      - bash scripts/ai/verify.sh
-      notes:
-      - Render-only asset/job DTO ownership remains split from narrative-authoring and delivery-policy DTOs.
-      - Runnable backlog publication for this boundary maps directly to completed media contract split work.
-      - Queue item "Isolate renderer/storage/job surfaces..." remains reconciled to the completed media-factory seam and does not reopen implementation scope.
-    - id: P9
-      milestone: C1
-      title: chummer-hub-registry split boundary for catalog/publication/install/runtime heads
-      status: done
-      backlog:
-      - WL-085
-      - WL-091
-      - WL-093
-      - WL-101
-      - WL-112
-      - WL-126
-      contract_sets:
-      - hub_registry_vnext
-      verification:
-      - tests/RunServicesVerification/PublicationVerification.cs
-      - tests/RunServicesVerification/CompatibilityVerification.cs
-      commands:
-      - bash scripts/ai/verify.sh
-      notes:
-      - Catalog, publication lifecycle, installs, and runtime bundle-head ownership are mapped to the dedicated hub-registry boundary.
-      - Resurfaced queue prompts for this split reconcile to completed backlog coverage instead of reopening scaffold work.
-    - id: P10
-      milestone: A2
-      title: Dedicated hosted play seams via Chummer.Play.Contracts and /api/play/*
-      status: done
-      backlog:
-      - WL-086
-      - WL-096
-      - WL-113
-      - WL-127
-      - WL-139
-      contract_sets:
-      - play_api_vnext
-      verification:
-      - tests/RunServicesVerification/CompatibilityVerification.cs
-      - tests/RunServicesVerification/RelayVerification.cs
-      - tests/RunServicesSmoke/Program.cs
-      commands:
-      - bash scripts/ai/verify.sh
-      notes:
-      - Hosted play package/API seam coverage remains explicitly mapped as executable backlog.
-      - Repeated uncovered-scope queue overlays for this seam reconcile to completed play-boundary work without reopening implementation.
-    - id: P12
-      milestone: C2
-      title: Legacy desktop/tooling boundary split from hosted orchestration root
-      status: done
-      backlog:
-      - WL-087
-      - WL-105
-      - WL-108
-      - WL-122
-      - WL-132
-      - WL-133
-      contract_sets:
-      - run_orchestration_vnext
-      verification:
-      - tests/RunServicesVerification/LegacyInteropBoundaryVerification.cs
-      - tests/RunServicesVerification/DesignMilestoneQueueVerification.cs
-      commands:
-      - bash scripts/ai/verify.sh
-      notes:
-      - Hosted topology stays in-repo for relay, identity, media orchestration, and Spider/Coach runtime services.
-      - Legacy desktop and tooling clutter is tracked as a separate interoperability boundary and excluded from hosted ownership growth.
     - id: P3
       milestone: C3
       title: Group-level asset review and publication seams
@@ -474,8 +290,9 @@ projects:
       - WL-100
       - WL-114
       - WL-128
+      - WL-141
       contract_sets:
-      - asset_review_vnext
+      - hub_registry_vnext
       verification:
       - tests/RunServicesVerification/PublicationVerification.cs
       - tests/RunServicesSmoke/Program.cs
@@ -484,3 +301,4 @@ projects:
       notes:
       - Publication review lifecycle is concurrency-guarded and append-only.
       - Post-publish review regression is blocked in verification and smoke coverage.
+      - Queue publications for the group-level review/publication seam reconcile to explicit executable backlog mapping.
