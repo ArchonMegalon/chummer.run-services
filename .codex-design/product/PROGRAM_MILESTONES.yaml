@@ -281,6 +281,60 @@ current_release_blockers:
 projects:
   hub:
     executable_queue:
+    - id: P0
+      milestone: C0
+      title: Contract reset acceptance mapping for hosted package seams
+      status: done
+      backlog:
+      - WL-089
+      - WL-121
+      - WL-131
+      contract_sets:
+      - run_orchestration_vnext
+      verification:
+      - tests/RunServicesVerification/DesignMilestoneQueueVerification.cs
+      commands:
+      - bash scripts/ai/verify.sh
+      notes:
+      - Contract reset blockers are represented as explicit Hub acceptance work and extraction-readiness checks.
+      - Queue-exhausted uncovered-scope publications are reconciled against existing runnable backlog entries.
+    - id: P1
+      milestone: C0
+      title: Relay/runtime contract lockstep alignment for hosted bundle heads
+      status: done
+      backlog:
+      - WL-090
+      - WL-121
+      - WL-131
+      contract_sets:
+      - session_events_vnext
+      - runtime_dtos_vnext
+      verification:
+      - tests/RunServicesVerification/RelayVerification.cs
+      - tests/RunServicesVerification/CompatibilityVerification.cs
+      - tests/RunServicesSmoke/Program.cs
+      commands:
+      - bash scripts/ai/verify.sh
+      notes:
+      - Relay/session envelope and runtime DTO families remain lockstep across orchestrator, contracts, and smoke coverage.
+      - Runtime bundle head alignment is mapped as executable backlog instead of implicit milestone text.
+    - id: P13
+      milestone: C0
+      title: Hub milestone coverage completeness and ETA truth mapping
+      status: done
+      backlog:
+      - WL-091
+      - WL-101
+      - WL-117
+      contract_sets:
+      - hub_registry_vnext
+      verification:
+      - tests/RunServicesVerification/DesignMilestoneQueueVerification.cs
+      commands:
+      - bash scripts/ai/verify.sh
+      notes:
+      - Hub milestone coverage is modeled as executable queue truth with non-partial completion and ETA ownership.
+      - Auditor candidate `28` (`project.milestone_coverage_incomplete`) maps to completed backlog and does not reopen implementation scope.
     - id: P6
       milestone: C1
       title: Chummer.Media.Contracts package-only seam for media-factory split
@@ -346,6 +400,27 @@ projects:
       notes:
       - Render-only asset/job DTO ownership remains split from narrative-authoring and delivery-policy DTOs.
       - Runnable backlog publication for this boundary maps directly to completed media contract split work.
+    - id: P9
+      milestone: C1
+      title: chummer-hub-registry split boundary for catalog/publication/install/runtime heads
+      status: done
+      backlog:
+      - WL-085
+      - WL-091
+      - WL-093
+      - WL-101
+      - WL-112
+      - WL-126
+      contract_sets:
+      - hub_registry_vnext
+      verification:
+      - tests/RunServicesVerification/PublicationVerification.cs
+      - tests/RunServicesVerification/CompatibilityVerification.cs
+      commands:
+      - bash scripts/ai/verify.sh
+      notes:
+      - Catalog, publication lifecycle, installs, and runtime bundle-head ownership are mapped to the dedicated hub-registry boundary.
+      - Resurfaced queue prompts for this split reconcile to completed backlog coverage instead of reopening scaffold work.
     - id: P12
       milestone: C2
       title: Legacy desktop/tooling boundary split from hosted orchestration root
