@@ -2,6 +2,7 @@
 
 `WL-089` closes the Contract Reset follow-up for Hub acceptance by turning split blockers into repo-local verification checks.
 `WL-148` extends that acceptance lane so hosted play package/API seam findings remain explicit extraction-readiness dependencies instead of resurfacing as uncovered Hub scope.
+`WL-149` extends the same acceptance lane so resurfaced `chummer-hub-registry` package-boundary findings stay tied to the completed registry extraction seam instead of reopening queue coverage.
 The explicit executable mapping for this acceptance lane lives in `.codex-design/product/PROGRAM_MILESTONES.yaml` under `repo_execution_tracks -> project: hub -> P0`.
 
 The acceptance checks for this repo are:
@@ -12,6 +13,7 @@ This closes auditor finding `4367` (`project.hub_legacy_host_clutter_present`).
 
 2. Registry extraction readiness stays explicit.
 `Chummer.Run.Registry` must own `PublicationsController` and `PublicationWorkflowService`, while `Chummer.Run.Api` must not regain them. `tests/RunServicesVerification/HubExtractionReadinessVerification.cs` also enforces that `Chummer.Run.Registry` keeps a single project-reference seam to `Chummer.Run.Contracts`.
+This closes auditor findings `4334` and `4339` by keeping the Hub acceptance lane explicitly dependent on the completed `chummer-hub-registry` split work (`WL-085`) for catalog, publication, installs, and runtime bundle heads instead of treating that seam as uncovered scope again.
 
 3. Hosted play package/API seam readiness stays explicit.
 This closes auditor findings `4333` and `4338` by keeping Hub extraction acceptance tied to the already-completed hosted play seam lane instead of letting the mirror treat `Chummer.Play.Contracts` or `/api/play/*` as uncovered scope again.
