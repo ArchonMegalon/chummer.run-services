@@ -23,9 +23,9 @@ This closes auditor findings `4333` and `4338` by keeping Hub extraction accepta
 `Chummer.Play.Contracts` remains the canonical hosted play package, `docs/legacy-interop-boundary.manifest` keeps it inside the active hosted boundary, `tests/RunServicesVerification/CompatibilityVerification.cs` blocks play-side overlay wrapper regressions and shape drift, and `tests/RunServicesSmoke/Program.cs` keeps hosted play consumers exercised under `scripts/ai/verify.sh`.
 
 4. Media extraction readiness stays explicit.
-This closes auditor findings `8667`, `21817`, `53652`, `53654`, `8697`, and `21924` across `project.uncovered_scope`, `project.queue_exhausted_with_uncovered_scope`, and `project.media_contracts_mix_render_and_narrative`.
+This closes auditor findings `8667`, `8668`, `21817`, `53652`, `53653`, `53654`, `8697`, `8698`, and `21924` across `project.uncovered_scope`, `project.queue_exhausted_with_uncovered_scope`, and `project.media_contracts_mix_render_and_narrative`.
 `Chummer.Media.Contracts` must remain the dependency-light render-only seam with no project or package references, and Hub `P0` stays explicitly dependent on the already-completed media-factory backlog (`WL-088`, `WL-095`, `WL-098`, `WL-102`, `WL-104`, `WL-111`, `WL-125`, `WL-137`, and `WL-140`) plus the acceptance-trace refresh in `WL-151` instead of treating that package-only boundary as newly uncovered scope.
-Narrative and delivery orchestration DTOs stay in `Chummer.Run.Contracts.Media`, and the readiness verification blocks render-only DTO families from drifting back across that boundary.
+Narrative, delivery, and session-aware orchestration DTOs stay in `Chummer.Run.Contracts.Media`, and the readiness verification blocks render-only DTO families from drifting back across that boundary while keeping the `Chummer.Run.Contracts.Media` split findings explicitly mapped to Hub `P0` instead of resurfacing as fresh queue or uncovered-scope work.
 
 5. Contract-reset hosted DTO seams stay explicit.
 This closes auditor findings `1926` and `3948` across `project.ai_platform_contract_catchall` and `project.session_overlay_compat_shim_present`.

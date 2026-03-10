@@ -132,8 +132,11 @@ internal static class HubExtractionReadinessVerification
                      "8667",
                      "21817",
                      "53652",
+                     "53653",
                      "53654",
+                     "8668",
                      "8697",
+                     "8698",
                      "21924",
                      "2369",
                      "Chummer.Run.Registry",
@@ -212,8 +215,11 @@ internal static class HubExtractionReadinessVerification
         AssertSectionContainsCandidate(p0Section, "P0", 8667, "project.uncovered_scope");
         AssertSectionContainsCandidate(p0Section, "P0", 21817, "project.uncovered_scope");
         AssertSectionContainsCandidate(p0Section, "P0", 53652, "project.queue_exhausted_with_uncovered_scope");
+        AssertSectionContainsCandidate(p0Section, "P0", 53653, "project.queue_exhausted_with_uncovered_scope");
         AssertSectionContainsCandidate(p0Section, "P0", 53654, "project.queue_exhausted_with_uncovered_scope");
+        AssertSectionContainsCandidate(p0Section, "P0", 8668, "project.uncovered_scope");
         AssertSectionContainsCandidate(p0Section, "P0", 8697, "project.media_contracts_mix_render_and_narrative");
+        AssertSectionContainsCandidate(p0Section, "P0", 8698, "project.media_contracts_mix_render_and_narrative");
         AssertSectionContainsCandidate(p0Section, "P0", 21924, "project.media_contracts_mix_render_and_narrative");
 
         AssertSectionContainsTokens(
