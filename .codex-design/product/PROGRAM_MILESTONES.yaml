@@ -208,3 +208,13 @@ executable_milestone_queue:
       - WL-123
     notes:
       - Chummer.Media.Contracts package seam and media-factory extraction mapping are represented as executable backlog.
+  - id: P7
+    milestone: C1
+    status: mapped
+    queue_work:
+      - WL-088
+      - WL-102
+      - WL-104
+      - WL-110
+    notes:
+      - Chummer.Run.Contracts.Media render-only versus orchestration DTO split mapping is represented as executable backlog.
