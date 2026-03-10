@@ -3,6 +3,7 @@
 `WL-089` closes the Contract Reset follow-up for Hub acceptance by turning auditor finding `25` (`project.uncovered_scope`) and the related split blockers into repo-local verification checks.
 `WL-148` extends that acceptance lane so hosted play package/API seam findings remain explicit extraction-readiness dependencies instead of resurfacing as uncovered Hub scope.
 `WL-149` extends the same acceptance lane so resurfaced `chummer-hub-registry` package-boundary findings stay tied to the completed registry extraction seam instead of reopening queue coverage.
+`WL-161` reconfirms that the same hub-registry runnable-backlog overlays stay resolved in explicit Hub execution tracks and that milestone-coverage finding `28` remains mapped instead of resurfacing as partial registry truth.
 `WL-150` extends the same acceptance lane so resurfaced `chummer-media-factory` render-only boundary findings stay tied to the completed media extraction seam instead of reopening queue coverage.
 `WL-153` extends the same acceptance lane so the hosted contract-family split and overlay-compatibility retirement findings stay tied to the completed contract-reset backlog instead of resurfacing as fresh Hub extraction blockers.
 `WL-152` extends the same acceptance lane so resurfaced legacy desktop/tooling clutter findings stay tied to the hosted-topology boundary checks instead of reopening uncovered-scope or queue-exhausted Hub work.
