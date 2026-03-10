@@ -87,6 +87,8 @@ internal static class CompatibilityVerification
         AssertEquivalentShape(typeof(GatewayStatus), typeof(RunGatewayContracts.GatewayStatus));
         AssertEquivalentShape(typeof(SessionEventEnvelope), typeof(RunRelayContracts.SessionEventEnvelope));
         AssertEquivalentShape(typeof(SessionRuntimeBundleDto), typeof(RunRelayContracts.SessionRuntimeBundleDto));
+        AssertEquivalentShape(typeof(OfflineSyncSnapshotPackage), typeof(RunRelayContracts.OfflineSyncSnapshotPackage));
+        AssertEquivalentShape(typeof(OfflineSyncReconcileResult), typeof(RunRelayContracts.OfflineSyncReconcileResult));
         AssertEquivalentShape(typeof(Chummer.Play.Contracts.Interop.InteropExportPackage), typeof(RunInteropContracts.InteropExportPackage));
         AssertEquivalentShape(typeof(Chummer.Play.Contracts.Interop.InteropImportResult), typeof(RunInteropContracts.InteropImportResult));
         AssertEquivalentShape(typeof(SessionMemoryDraftRequest), typeof(RunMemoryContracts.SessionMemoryDraftRequest));
@@ -120,6 +122,8 @@ internal static class CompatibilityVerification
         AssertEquivalentShape(typeof(RunGatewayContracts.GatewayStatus), typeof(RunAiContracts.GatewayStatus));
         AssertEquivalentShape(typeof(RunRelayContracts.SessionEventEnvelope), typeof(RunAiContracts.SessionEventEnvelope));
         AssertEquivalentShape(typeof(RunRelayContracts.SessionRuntimeBundleDto), typeof(RunAiContracts.SessionRuntimeBundleDto));
+        AssertEquivalentShape(typeof(RunRelayContracts.OfflineSyncSnapshotPackage), typeof(RunAiContracts.OfflineSyncSnapshotPackage));
+        AssertEquivalentShape(typeof(RunRelayContracts.OfflineSyncReconcileResult), typeof(RunAiContracts.OfflineSyncReconcileResult));
         AssertEquivalentShape(typeof(RunMemoryContracts.SessionMemoryDraftRequest), typeof(RunAiContracts.SessionMemoryDraftRequest));
         AssertEquivalentShape(typeof(RunMemoryContracts.PersonaMemoryResult), typeof(RunAiContracts.PersonaMemoryResult));
         AssertEquivalentShape(typeof(RunSpiderContracts.SpiderObservation), typeof(RunAiContracts.SpiderObservation));

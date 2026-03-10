@@ -12,17 +12,20 @@ public sealed class SessionController : ControllerBase
     private readonly ISessionMemoryService _memoryService;
     private readonly ISessionMemoryIngestionService _memoryIngestionService;
     private readonly ISessionRuntimeBundleService _runtimeBundleService;
+    private readonly IOfflineSyncService _offlineSyncService;
 
     public SessionController(
         ISessionLedgerService ledgerService,
         ISessionMemoryService memoryService,
         ISessionMemoryIngestionService memoryIngestionService,
-        ISessionRuntimeBundleService runtimeBundleService)
+        ISessionRuntimeBundleService runtimeBundleService,
+        IOfflineSyncService offlineSyncService)
     {
         _ledgerService = ledgerService;
         _memoryService = memoryService;
         _memoryIngestionService = memoryIngestionService;
         _runtimeBundleService = runtimeBundleService;
+        _offlineSyncService = offlineSyncService;
     }
 
     [HttpPost("events")]
@@ -95,5 +98,35 @@ public sealed class SessionController : ControllerBase
         }
 
         return Ok(_runtimeBundleService.ResolveBundle(sessionId, sceneId));
+    }
+
+    [HttpPost("offline/snapshot")]
+    [ProducesResponseType<OfflineSyncSnapshotPackage>(StatusCodes.Status200OK)]
+    public ActionResult<OfflineSyncSnapshotPackage> CreateOfflineSnapshot([FromBody] OfflineSyncSnapshotRequest? request)
+    {
+        if (request is null
+            || string.IsNullOrWhiteSpace(request.CampaignId)
+            || string.IsNullOrWhiteSpace(request.SessionId)
+            || string.IsNullOrWhiteSpace(request.SceneId)
+            || string.IsNullOrWhiteSpace(request.ExportedBy))
+        {
+            return BadRequest("campaignId, sessionId, sceneId, and exportedBy are required.");
+        }
+
+        return Ok(_offlineSyncService.CreateSnapshot(request));
+    }
+
+    [HttpPost("offline/reconcile")]
+    [ProducesResponseType<OfflineSyncReconcileResult>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<OfflineSyncReconcileResult>> ReconcileOfflineSnapshot(
+        [FromBody] OfflineSyncReconcileRequest? request,
+        CancellationToken cancellationToken)
+    {
+        if (request is null || request.Snapshot is null || string.IsNullOrWhiteSpace(request.ReconciledBy))
+        {
+            return BadRequest("snapshot and reconciledBy are required.");
+        }
+
+        return Ok(await _offlineSyncService.ReconcileAsync(request, cancellationToken));
     }
 }

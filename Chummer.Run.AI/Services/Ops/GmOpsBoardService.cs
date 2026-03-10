@@ -13,6 +13,8 @@ public interface IGmOpsBoardService
     GmPrepAssetListResponse ListPrepAssets(string? campaignId = null, string? sessionId = null, string? sceneId = null, GmPrepAssetKind? kind = null);
     GmPrepAssetRecord? UpdateChecklist(string assetId, GmPrepChecklistUpdateRequest request);
     GmPrepAssetRevealResult Reveal(string assetId, GmPrepAssetRevealRequest request);
+    IReadOnlyList<GmPrepAssetRecord> ExportPortableAssets(string campaignId, string sessionId, string sceneId, IReadOnlyList<string>? assetIds = null);
+    OfflineSyncSurfaceMergeResult ReconcilePortableAssets(IReadOnlyList<OfflineSyncPrepAsset> assets);
 }
 
 public sealed class GmOpsBoardService : IGmOpsBoardService
@@ -20,7 +22,7 @@ public sealed class GmOpsBoardService : IGmOpsBoardService
     private sealed class PrepAssetState
     {
         public required string AssetId { get; init; }
-        public required string CampaignId { get; init; }
+        public required string CampaignId { get; set; }
         public string? SessionId { get; set; }
         public string? SceneId { get; set; }
         public required string Title { get; set; }
@@ -276,6 +278,131 @@ public sealed class GmOpsBoardService : IGmOpsBoardService
         }
     }
 
+    public IReadOnlyList<GmPrepAssetRecord> ExportPortableAssets(string campaignId, string sessionId, string sceneId, IReadOnlyList<string>? assetIds = null)
+    {
+        var filter = assetIds is { Count: > 0 }
+            ? assetIds.Where(static item => !string.IsNullOrWhiteSpace(item)).Select(static item => item.Trim()).ToHashSet(StringComparer.Ordinal)
+            : null;
+        var summaries = ListPrepAssets(campaignId, sessionId, sceneId).Items;
+        var exported = new List<GmPrepAssetRecord>(summaries.Count);
+        foreach (var summary in summaries)
+        {
+            if (filter is not null && !filter.Contains(summary.AssetId))
+            {
+                continue;
+            }
+
+            var full = GetPrepAsset(summary.AssetId);
+            if (full is not null)
+            {
+                exported.Add(full);
+            }
+        }
+
+        return exported;
+    }
+
+    public OfflineSyncSurfaceMergeResult ReconcilePortableAssets(IReadOnlyList<OfflineSyncPrepAsset> assets)
+    {
+        var imported = 0;
+        var skipped = 0;
+        var conflicts = new List<OfflineSyncConflict>();
+        foreach (var asset in assets)
+        {
+            if (string.IsNullOrWhiteSpace(asset.AssetId))
+            {
+                skipped++;
+                conflicts.Add(new OfflineSyncConflict(
+                    Surface: "ops-prep",
+                    EntityId: "missing-asset-id",
+                    Reason: "invalid-asset",
+                    Resolution: "skipped-invalid"));
+                continue;
+            }
+
+            if (_assets.TryGetValue(asset.AssetId, out var local))
+            {
+                lock (local)
+                {
+                    if (asset.UpdatedAtUtc <= local.UpdatedAtUtc)
+                    {
+                        skipped++;
+                        conflicts.Add(new OfflineSyncConflict(
+                            Surface: "ops-prep",
+                            EntityId: asset.AssetId,
+                            Reason: "stale-remote",
+                            Resolution: "kept-local",
+                            LocalFingerprint: local.UpdatedAtUtc.ToUnixTimeSeconds().ToString(),
+                            RemoteFingerprint: asset.UpdatedAtUtc.ToUnixTimeSeconds().ToString()));
+                        continue;
+                    }
+
+                    local.CampaignId = asset.CampaignId.Trim();
+                    local.SessionId = NormalizeOptional(asset.SessionId);
+                    local.SceneId = NormalizeOptional(asset.SceneId);
+                    local.Title = asset.Title.Trim();
+                    local.Kind = ParseEnum(asset.Kind, GmPrepAssetKind.Note);
+                    local.Audience = ParseEnum(asset.Audience, GmPrepAssetAudience.Shared);
+                    local.Summary = NormalizeOptional(asset.Summary);
+                    local.Body = asset.Body.Trim();
+                    local.Tags = NormalizeList(asset.Tags);
+                    local.ChecklistItems.Clear();
+                    local.ChecklistItems.AddRange(asset.ChecklistItems.Select(item => new GmPrepChecklistItem(
+                        ItemId: string.IsNullOrWhiteSpace(item.ItemId) ? $"check_{Guid.NewGuid():N}" : item.ItemId.Trim(),
+                        Label: string.IsNullOrWhiteSpace(item.Label) ? "Checklist item" : item.Label.Trim(),
+                        Completed: item.Completed,
+                        Notes: NormalizeOptional(item.Notes))));
+                    local.Status = string.IsNullOrWhiteSpace(asset.Status) ? local.Status : asset.Status.Trim();
+                    local.UpdatedAtUtc = asset.UpdatedAtUtc;
+                    local.LastRevealedAtUtc = asset.LastRevealedAtUtc;
+                    local.LastRevealChannel = NormalizeOptional(asset.LastRevealChannel);
+                    local.RevealCount = asset.RevealCount;
+                }
+
+                imported++;
+                continue;
+            }
+
+            var state = new PrepAssetState
+            {
+                AssetId = asset.AssetId.Trim(),
+                CampaignId = asset.CampaignId.Trim(),
+                SessionId = NormalizeOptional(asset.SessionId),
+                SceneId = NormalizeOptional(asset.SceneId),
+                Title = asset.Title.Trim(),
+                Kind = ParseEnum(asset.Kind, GmPrepAssetKind.Note),
+                Audience = ParseEnum(asset.Audience, GmPrepAssetAudience.Shared),
+                Summary = NormalizeOptional(asset.Summary),
+                Body = asset.Body.Trim(),
+                Tags = NormalizeList(asset.Tags),
+                ChecklistItems = asset.ChecklistItems.Select(item => new GmPrepChecklistItem(
+                    ItemId: string.IsNullOrWhiteSpace(item.ItemId) ? $"check_{Guid.NewGuid():N}" : item.ItemId.Trim(),
+                    Label: string.IsNullOrWhiteSpace(item.Label) ? "Checklist item" : item.Label.Trim(),
+                    Completed: item.Completed,
+                    Notes: NormalizeOptional(item.Notes))).ToList(),
+                Evidence = Array.Empty<EvidencePointer>(),
+                Reusable = true,
+                Status = string.IsNullOrWhiteSpace(asset.Status) ? "draft" : asset.Status.Trim(),
+                CreatedBy = NormalizeOptional(asset.CreatedBy),
+                RuntimeFingerprint = NormalizeOptional(asset.RuntimeFingerprint),
+                CreatedAtUtc = asset.CreatedAtUtc,
+                UpdatedAtUtc = asset.UpdatedAtUtc,
+                LastRevealedAtUtc = asset.LastRevealedAtUtc,
+                LastRevealChannel = NormalizeOptional(asset.LastRevealChannel),
+                RevealCount = asset.RevealCount
+            };
+
+            _assets[state.AssetId] = state;
+            imported++;
+        }
+
+        return new OfflineSyncSurfaceMergeResult(
+            Surface: "ops-prep",
+            ImportedCount: imported,
+            SkippedCount: skipped,
+            Conflicts: conflicts);
+    }
+
     private EvidencePointer[] ResolveEvidence(string? sessionId, string? sceneId, IReadOnlyList<string>? eventIds)
     {
         if (string.IsNullOrWhiteSpace(sessionId) || string.IsNullOrWhiteSpace(sceneId) || eventIds is not { Count: > 0 })
@@ -298,6 +425,14 @@ public sealed class GmOpsBoardService : IGmOpsBoardService
                 .Select(static item => item.Trim())
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToArray();
+
+    private static T ParseEnum<T>(string raw, T fallback)
+        where T : struct, Enum
+    {
+        return Enum.TryParse<T>(raw, ignoreCase: true, out var parsed)
+            ? parsed
+            : fallback;
+    }
 
     private static List<GmPrepChecklistItem> NormalizeChecklist(IReadOnlyList<GmPrepChecklistItem>? items)
     {

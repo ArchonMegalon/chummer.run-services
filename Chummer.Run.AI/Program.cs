@@ -63,6 +63,7 @@ builder.Services.AddSingleton<ISessionLedgerService, SessionLedgerService>();
 builder.Services.AddSingleton<ISessionMemoryService, SessionMemoryService>();
 builder.Services.AddSingleton<ISessionMemoryIngestionService, SessionMemoryIngestionService>();
 builder.Services.AddSingleton<ISessionRuntimeBundleService, SessionRuntimeBundleService>();
+builder.Services.AddSingleton<IOfflineSyncService, OfflineSyncService>();
 builder.Services.AddSingleton<IGmOpsBoardService, GmOpsBoardService>();
 builder.Services.AddSingleton<IInteropExportService, InteropExportService>();
 builder.Services.AddSingleton<IFastSignalDetector, FastSignalDetector>();

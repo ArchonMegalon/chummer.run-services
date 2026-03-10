@@ -898,6 +898,9 @@ async Task VerifySessionWorkflowAsync()
 {
     var ledger = new SessionLedgerService();
     var runtimeBundles = new SessionRuntimeBundleService(ledger);
+    var outbox = new DeliveryOutboxService();
+    var ops = new GmOpsBoardService(ledger, outbox);
+    var offlineSync = new OfflineSyncService(ledger, runtimeBundles, ops);
     var memory = new SessionMemoryService(ledger);
     var memoryIngestion = new SessionMemoryIngestionService(memory, new LocalTranscriptionProvider());
     var now = DateTimeOffset.UtcNow;
@@ -939,6 +942,40 @@ async Task VerifySessionWorkflowAsync()
 
     var cachedBundle = runtimeBundles.ResolveBundle("session_demo", "scene_01");
     Assert(cachedBundle.GeneratedAtUtc == bundle.GeneratedAtUtc, "runtime bundle timestamps should remain stable while the projection is unchanged");
+
+    var prep = ops.CreatePrepAsset(new GmPrepAssetCreateRequest(
+        CampaignId: "campaign_demo",
+        SessionId: "session_demo",
+        SceneId: "scene_01",
+        Title: "Offline smoke prep",
+        Kind: GmPrepAssetKind.Checklist,
+        Audience: GmPrepAssetAudience.GameMaster,
+        Summary: "portable collaboration prep",
+        Body: "validate offline sync",
+        ChecklistItems:
+        [
+            new GmPrepChecklistItem("sync-1", "Export snapshot", true)
+        ],
+        CreatedBy: "gm.demo"));
+
+    var snapshot = offlineSync.CreateSnapshot(new OfflineSyncSnapshotRequest(
+        CampaignId: "campaign_demo",
+        SessionId: "session_demo",
+        SceneId: "scene_01",
+        ExportedBy: "gm.demo",
+        DeviceId: "tablet-smoke"));
+    Assert(snapshot.ContractFamily == "offline_sync_snapshot_v1", "offline sync snapshot should use canonical family");
+    Assert(snapshot.PrepAssets.Any(item => item.AssetId == prep.AssetId), "offline sync snapshot should include prep assets for collaboration surfaces");
+
+    var reconcile = await offlineSync.ReconcileAsync(new OfflineSyncReconcileRequest(
+        Snapshot: snapshot,
+        ReconciledBy: "gm.demo",
+        LocalPendingEvents:
+        [
+            new SessionEventEnvelope("session_demo", "scene_01", "offline.note", "cached", now.AddSeconds(8), "evt_04", "rev-01", "evt_04")
+        ]));
+    Assert(reconcile.SessionMerge.AcceptedEvents >= 1, "offline reconcile should import local pending events");
+    Assert(reconcile.RuntimeBundle.OfflineCapable, "offline reconcile should resolve an offline-capable runtime bundle");
 
     var draft = memory.Draft(new SessionMemoryDraftRequest(
         SessionId: "session_demo",

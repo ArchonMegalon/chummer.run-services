@@ -7,6 +7,7 @@ await ApprovalAndMediaVerification.RunAsync();
 await SessionMemoryIngestionVerification.RunAsync();
 await GmOpsBoardVerification.RunAsync();
 await InteropExportVerification.RunAsync();
+await OfflineSyncVerification.RunAsync();
 await PipelineProjectionVerification.RunAsync();
 CompatibilityVerification.Run();
 
