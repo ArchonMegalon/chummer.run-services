@@ -1,11 +1,2 @@
 mode: prepend
-items:
-- Isolate renderer/storage/job surfaces so a dedicated media-factory repo can own assets, jobs, previews, TTL, retention, and lineage without Spider, lore, or session relay code.
-- Keep finalized render requests/results, manifests, and lifecycle state in the future media package; keep news/shadowfeed/NPC message drafting, approvals policy, and delivery state in run-services orchestration contracts.
-- Move asset/job/render/lifecycle DTOs into `Chummer.Media.Contracts` and keep the package dependency-light with no play, UI, or session-policy dependencies.
-- Keep registry, relay, Spider, media, and identity in the hosted repo and move legacy app/tooling surfaces into a separate legacy or interoperability boundary.
-- Publish or append runnable backlog for Contract reset and relay/runtime alignment are not yet represented as explicit Hub milestones..
-- Finish milestone coverage modeling for hub so ETA and completion truth are no longer partial.
-- Add milestone mapping or executable queue work for Contract reset and relay/runtime alignment are not yet represented as explicit Hub milestones..
-- Keep compatibility wrappers server-side only during migration and stop exposing them as a peer contract surface.
-- Break the catch-all contract file into narrower hosted contract families for relay, memory, media, docs, and AI gateway surfaces.
+items: []
