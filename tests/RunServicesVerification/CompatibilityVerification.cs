@@ -237,6 +237,36 @@ internal static class CompatibilityVerification
 
         var expectedHostedProjects = SplitManifestList(hostedProjects);
         var legacyInteropRoots = SplitManifestList(legacyRoots);
+        var canonicalHostedProjects = new[]
+            {
+                "Chummer.Play.Contracts",
+                "Chummer.Run.AI",
+                "Chummer.Run.Api",
+                "Chummer.Run.Contracts",
+                "Chummer.Run.Identity",
+                "Chummer.Run.Registry"
+            }
+            .OrderBy(static entry => entry, StringComparer.Ordinal)
+            .ToArray();
+        var canonicalLegacyRoots = new[]
+            {
+                "Chummer",
+                "Chummer.Api",
+                "ChummerDataViewer",
+                "ChummerHub",
+                "Plugins/ChummerHub.Client",
+                "TextblockConverter",
+                "Translator"
+            }
+            .OrderBy(static entry => entry, StringComparer.Ordinal)
+            .ToArray();
+
+        VerificationAssert.True(
+            expectedHostedProjects.SequenceEqual(canonicalHostedProjects, StringComparer.Ordinal),
+            "Boundary manifest must keep the canonical hosted project set for identity, registry, relay/Spider/media orchestration, and hosted APIs.");
+        VerificationAssert.True(
+            legacyInteropRoots.SequenceEqual(canonicalLegacyRoots, StringComparer.Ordinal),
+            "Boundary manifest must keep the canonical legacy/interoperability root set.");
 
         var solutionPath = Path.Combine(RepoRoot, "Chummer.Run.sln");
         var solutionText = File.ReadAllText(solutionPath);
