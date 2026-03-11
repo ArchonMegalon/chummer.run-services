@@ -48,3 +48,51 @@
 
 If it is about hosted orchestration and policy, it belongs here.
 If it is about canonical mechanics, registry persistence, or render execution, it does not.
+
+
+## External integrations scope
+
+`chummer.run-services` is the orchestration owner for all non-render external-tool integrations.
+
+### Owns
+
+* `IReasoningProviderRoute`
+* `IApprovalBridge`
+* `IDocumentationBridge`
+* `ISurveyBridge`
+* `IAutomationBridge`
+* `IEvalLabAdapter`
+* `IResearchAssistAdapter`
+* prompt/style/persona toolchain orchestration
+* provider-route receipts for non-media operations
+
+### Initial vendor mapping
+
+* 1min.AI - fallback reasoning and multimodal route
+* AI Magicx - structured AI route
+* Prompting Systems - prompt/style authoring support
+* ChatPlayground AI - eval lab only
+* BrowserAct - no-API automation fallback, off critical path
+* ApproveThis - approval bridge
+* Documentation.AI - docs/help bridge
+* MetaSurvey - survey bridge
+* Teable - curated ops projection bridge
+* ApiX-Drive - low-risk automation bridge
+* Paperguide - cited research assist
+* Vizologi - design/program strategy support only
+
+### Must not own
+
+* document/image/video rendering internals
+* media binary lifecycle
+* direct provider use from clients
+* canonical rules math
+* registry truth
+
+### Required design rules
+
+* every provider route emits a Chummer receipt
+* every provider route is kill-switchable
+* every provider route degrades gracefully
+* every provider route preserves Chummer as system of record
+
