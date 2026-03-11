@@ -212,7 +212,33 @@ public sealed record GatewayStatus(
     IReadOnlyList<PromptTemplate> PromptTemplates,
     IReadOnlyList<GatewayBudgetStatus> BudgetStatuses,
     GatewaySelectionVisibility SelectionVisibility,
-    DateTimeOffset UtcNow);
+    DateTimeOffset UtcNow)
+{
+    // Backward-compatible constructor for consumers compiled against the prior 7-parameter shape.
+    public GatewayStatus(
+        bool enabled,
+        bool dryRunOnly,
+        int activeConversations,
+        IReadOnlyList<ProviderDescriptor> registeredProviders,
+        IReadOnlyList<PromptTemplate> promptTemplates,
+        IReadOnlyList<GatewayBudgetStatus> budgetStatuses,
+        DateTimeOffset utcNow)
+        : this(
+            Enabled: enabled,
+            DryRunOnly: dryRunOnly,
+            ActiveConversations: activeConversations,
+            RegisteredProviders: registeredProviders,
+            PromptTemplates: promptTemplates,
+            BudgetStatuses: budgetStatuses,
+            SelectionVisibility: new GatewaySelectionVisibility(
+                TotalRoutes: 0,
+                TotalFallbackRoutes: 0,
+                Providers: Array.Empty<ProviderSelectionStatus>(),
+                RecentAudits: Array.Empty<GatewayRouteAuditEntry>()),
+            UtcNow: utcNow)
+    {
+    }
+}
 
 public sealed record GatewayBudgetStatus(
     string RouteType,

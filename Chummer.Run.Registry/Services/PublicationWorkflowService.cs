@@ -405,7 +405,18 @@ public sealed class PublicationWorkflowService : IPublicationWorkflowService
     {
         if (eventType == PublicationEventType.Reviewed)
         {
-            return details.Contains("approved", StringComparison.OrdinalIgnoreCase) ? "approved" : "rejected";
+            var outcomePrefix = details.Split('|', 2)[0].Trim();
+            if (outcomePrefix.StartsWith("approved", StringComparison.OrdinalIgnoreCase))
+            {
+                return "approved";
+            }
+
+            if (outcomePrefix.StartsWith("rejected", StringComparison.OrdinalIgnoreCase))
+            {
+                return "rejected";
+            }
+
+            return "reviewed";
         }
 
         return eventType.ToString().ToLowerInvariant();

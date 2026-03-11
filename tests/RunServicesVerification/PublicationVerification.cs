@@ -40,6 +40,21 @@ internal static class PublicationVerification
             approved.Publication.ApprovalAuditTrail.Any(entry => entry.Stage == "approval-review" && entry.Outcome == "approved" && entry.ApprovalBacked),
             "Approved publications should retain approval-backed review receipts.");
 
+        var rejectedWithApprovedPhrase = workflow.Submit(new PublicationSubmissionRequest(
+            ArtifactId: "runtime-bundle:gamma",
+            ArtifactKind: "RuntimeBundle",
+            Title: "Runtime bundle gamma",
+            SubmittedBy: "ops.publisher",
+            Notes: "verification submission"));
+        var rejectedReview = workflow.Review(
+            rejectedWithApprovedPhrase.PublicationId,
+            new PublicationReviewRequest("ops.reviewer", Approved: false, Notes: "not approved until legal signoff"),
+            rejectedWithApprovedPhrase.ConcurrencyToken);
+        VerificationAssert.Equal(PublicationMutationStatus.Success, rejectedReview.Status, "Rejected review should still succeed.");
+        VerificationAssert.True(
+            rejectedReview.Publication!.ApprovalAuditTrail.Any(entry => entry.Stage == "approval-review" && entry.Outcome == "rejected"),
+            "Rejected review notes containing 'approved' should remain rejected in the audit trail.");
+
         var publishConflict = workflow.Publish(
             created.PublicationId,
             new PublicationPublishRequest("ops.publisher", "stale"),

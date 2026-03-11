@@ -123,6 +123,20 @@ async Task VerifyPublicationWorkflowAsync()
         Assert(reviewed.Publication?.ApprovalAuditTrail.Any(entry => entry.Stage == "approval-review" && entry.Outcome == "approved" && entry.ApprovalBacked) == true, "review should append an approval-backed audit receipt");
         Assert(reviewed.Publication?.ModerationTimeline.PendingDecision == "publish", "approved publications should project publish as the next decision");
 
+        var rejectedCreated = workflow.Submit(new PublicationSubmissionRequest(
+            ArtifactId: $"artifact_{artifactKind.ToLowerInvariant()}_reject",
+            ArtifactKind: artifactKind,
+            Title: $"Publication Reject Smoke {artifactKind}",
+            SubmittedBy: "author.demo",
+            Notes: "rejection path"));
+        var rejected = workflow.Review(rejectedCreated.PublicationId, new PublicationReviewRequest(
+            Reviewer: "moderator.demo",
+            Approved: false,
+            Notes: "not approved until legal signoff"), rejectedCreated.ConcurrencyToken);
+        Assert(rejected.Status == PublicationMutationStatus.Success, "rejected review should succeed with a current token");
+        Assert(rejected.Publication?.State == PublicationState.Rejected, "review should reject publication");
+        Assert(rejected.Publication?.ApprovalAuditTrail.Any(entry => entry.Stage == "approval-review" && entry.Outcome == "rejected") == true, "rejected review notes containing 'approved' should remain rejected in audit trail");
+
         var publishConflict = workflow.Publish(created.PublicationId, new PublicationPublishRequest(
             PublishedBy: "publisher.demo",
             Notes: "stale token"), created.ConcurrencyToken);

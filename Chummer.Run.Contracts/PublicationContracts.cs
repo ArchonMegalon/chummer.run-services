@@ -91,4 +91,67 @@ public sealed record PublicationRecordResponse(
     string ConcurrencyToken,
     IReadOnlyList<PublicationEvent> Events,
     IReadOnlyList<PublicationApprovalAuditEntry> ApprovalAuditTrail,
-    PublicationModerationTimelineProjection ModerationTimeline);
+    PublicationModerationTimelineProjection ModerationTimeline)
+{
+    // Backward-compatible constructor for consumers compiled against the prior 15-parameter shape.
+    public PublicationRecordResponse(
+        string publicationId,
+        string artifactId,
+        string artifactKind,
+        string title,
+        string submittedBy,
+        PublicationState state,
+        string? lifecycleNote,
+        string? supersededByArtifactId,
+        DateTimeOffset? publishedAtUtc,
+        bool immutableRetentionRequired,
+        DateTimeOffset createdAtUtc,
+        DateTimeOffset updatedAtUtc,
+        int version,
+        string concurrencyToken,
+        IReadOnlyList<PublicationEvent> events)
+        : this(
+            PublicationId: publicationId,
+            ArtifactId: artifactId,
+            ArtifactKind: artifactKind,
+            Title: title,
+            SubmittedBy: submittedBy,
+            State: state,
+            LifecycleNote: lifecycleNote,
+            SupersededByArtifactId: supersededByArtifactId,
+            PublishedAtUtc: publishedAtUtc,
+            ImmutableRetentionRequired: immutableRetentionRequired,
+            CreatedAtUtc: createdAtUtc,
+            UpdatedAtUtc: updatedAtUtc,
+            Version: version,
+            ConcurrencyToken: concurrencyToken,
+            Events: events,
+            ApprovalAuditTrail: Array.Empty<PublicationApprovalAuditEntry>(),
+            ModerationTimeline: BuildLegacyModerationTimeline(state, updatedAtUtc))
+    {
+    }
+
+    private static PublicationModerationTimelineProjection BuildLegacyModerationTimeline(PublicationState state, DateTimeOffset updatedAtUtc)
+    {
+        var (pendingDecision, projectionReason, offset, approvalBacked, operatorAttentionRequired) = state switch
+        {
+            PublicationState.PendingReview => ("review", "Awaiting reviewer approval decision.", TimeSpan.FromHours(24), true, true),
+            PublicationState.Approved => ("publish", "Approved artifacts should move to publication or moderation.", TimeSpan.FromHours(4), true, true),
+            PublicationState.Rejected => ("resubmission", "Rejected artifacts remain parked until the author resubmits.", TimeSpan.FromDays(14), true, false),
+            PublicationState.Published => ("moderation-watch", "Published artifacts remain visible unless moderated or superseded.", TimeSpan.FromDays(30), false, false),
+            PublicationState.Delisted => ("deprecation-review", "Delisted artifacts usually receive follow-up disposition review.", TimeSpan.FromDays(7), true, true),
+            PublicationState.Deprecated => ("supersede-review", "Deprecated artifacts should resolve to a successor or final retention note.", TimeSpan.FromDays(14), true, true),
+            PublicationState.Superseded => ("retention-audit", "Superseded artifacts stay retained for install and audit history.", TimeSpan.FromDays(30), true, false),
+            _ => ("submission-review", "Draft submissions should enter review.", TimeSpan.FromHours(24), false, true)
+        };
+
+        return new PublicationModerationTimelineProjection(
+            CurrentStage: state.ToString().ToLowerInvariant(),
+            PendingDecision: pendingDecision,
+            ProjectionReason: projectionReason,
+            LastDecisionAtUtc: updatedAtUtc,
+            ProjectedDecisionAtUtc: updatedAtUtc.Add(offset),
+            ApprovalBacked: approvalBacked,
+            OperatorAttentionRequired: operatorAttentionRequired);
+    }
+}
