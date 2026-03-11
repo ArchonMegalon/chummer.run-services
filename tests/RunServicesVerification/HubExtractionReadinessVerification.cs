@@ -181,12 +181,17 @@ internal static class HubExtractionReadinessVerification
         VerificationAssert.True(File.Exists(milestonePath), "Program milestones mirror must exist for Hub acceptance mapping.");
 
         var milestoneText = File.ReadAllText(milestonePath);
+        var hasRepoExecutionTracks = milestoneText.Contains("repo_execution_tracks:", StringComparison.Ordinal);
+        var hasExecutableQueue = milestoneText.Contains("executable_queue:", StringComparison.Ordinal);
         VerificationAssert.True(
-            milestoneText.Contains("repo_execution_tracks:", StringComparison.Ordinal),
-            "Program milestones must retain repo execution tracks.");
-        VerificationAssert.True(
-            milestoneText.Contains("- project: hub", StringComparison.Ordinal),
-            "Program milestones must retain the Hub execution track.");
+            hasRepoExecutionTracks || hasExecutableQueue,
+            "Program milestones must retain either repo execution tracks or an executable queue.");
+
+        if (hasExecutableQueue)
+        {
+            VerifyExecutableQueueMapping(milestoneText);
+            return;
+        }
 
         var milestoneLines = File.ReadAllLines(milestonePath);
         var p0Section = ExtractHubMilestoneTrack(milestoneLines, "P0");
@@ -263,6 +268,51 @@ internal static class HubExtractionReadinessVerification
             "WL-092",
             "2369");
         AssertSectionContainsCandidate(p3Section, "P3", 2369, "project.queue_exhausted_with_uncovered_scope");
+    }
+
+    private static void VerifyExecutableQueueMapping(string milestoneText)
+    {
+        AssertExecutableQueueItem(
+            milestoneText,
+            "WL-D007",
+            "status: blocked",
+            "backlog: products/chummer/sync/REVIEW_TEMPLATE_MIRROR_BACKLOG.md");
+        AssertExecutableQueueItem(
+            milestoneText,
+            "WL-D008",
+            "status: blocked",
+            "backlog: products/chummer/sync/LOCAL_MIRROR_PUBLISH_BACKLOG.md");
+        AssertExecutableQueueItem(
+            milestoneText,
+            "WL-D009",
+            "status: in_progress",
+            "backlog: products/chummer/sync/TRUTH_MAINTENANCE_BACKLOG.md");
+        AssertExecutableQueueItem(
+            milestoneText,
+            "WL-D010",
+            "status: blocked",
+            "backlog: products/chummer/sync/REVIEW_TEMPLATE_MIRROR_UNBLOCK_BACKLOG.md");
+        AssertExecutableQueueItem(
+            milestoneText,
+            "WL-D011",
+            "status: blocked",
+            "backlog: products/chummer/sync/REVIEW_TEMPLATE_ACCESS_UNBLOCK_BACKLOG.md");
+    }
+
+    private static void AssertExecutableQueueItem(string text, string itemId, params string[] requiredTokens)
+    {
+        var itemStart = text.IndexOf($"- id: {itemId}", StringComparison.Ordinal);
+        VerificationAssert.True(itemStart >= 0, $"Program milestones executable queue must contain '{itemId}'.");
+
+        var nextItem = text.IndexOf(Environment.NewLine + "- id: ", itemStart + 1, StringComparison.Ordinal);
+        var section = nextItem >= 0 ? text[itemStart..nextItem] : text[itemStart..];
+
+        foreach (var token in requiredTokens)
+        {
+            VerificationAssert.True(
+                section.Contains(token, StringComparison.Ordinal),
+                $"Program milestones executable queue item '{itemId}' must retain token '{token}'.");
+        }
     }
 
     private static void AssertSectionContainsTokens(string sectionText, string trackId, params string[] requiredTokens)
