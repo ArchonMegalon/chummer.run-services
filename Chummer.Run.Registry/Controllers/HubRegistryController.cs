@@ -1,4 +1,5 @@
 using Chummer.Run.Contracts.Registry;
+using Chummer.Run.Contracts.Observability;
 using Chummer.Run.Registry.Services;
 using Microsoft.AspNetCore.Mvc;
 
@@ -286,6 +287,15 @@ public sealed class HubRegistryController : ControllerBase
             Page: page,
             PageSize: pageSize,
             TotalCount: _artifactStore.SearchProjectionCount(query, parsedKind, parsedState)));
+    }
+
+    [HttpGet("projections/pipelines")]
+    [ProducesResponseType<PipelineProjectionEnvelope>(StatusCodes.Status200OK)]
+    public ActionResult<PipelineProjectionEnvelope> GetPipelineProjection()
+    {
+        return Ok(new PipelineProjectionEnvelope(
+            GeneratedAtUtc: DateTimeOffset.UtcNow,
+            Pipelines: [_artifactStore.GetRegistryPipelineProjection()]));
     }
 
     [HttpGet("artifacts/{id}/projection")]

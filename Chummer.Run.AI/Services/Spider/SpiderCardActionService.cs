@@ -47,6 +47,12 @@ public sealed class SpiderCardActionService : ISpiderCardActionService
             return new SpiderActionExecutionResult(messageId, actionId, "stale", message.ApprovalState, message.Card?.Status ?? "stale", UpdatedMessage: message);
         }
 
+        if (string.Equals(message.Card?.Status, "stale", StringComparison.Ordinal)
+            || (message.StaleAfter.HasValue && message.EnqueuedAtUtc + message.StaleAfter.Value < DateTimeOffset.UtcNow))
+        {
+            return new SpiderActionExecutionResult(messageId, actionId, "stale", message.ApprovalState, "stale", UpdatedMessage: message);
+        }
+
         var action = message.Card?.Actions.FirstOrDefault(item => string.Equals(item.ActionId, actionId, StringComparison.Ordinal));
         if (action is null)
         {
@@ -189,7 +195,20 @@ public sealed class SpiderCardActionService : ISpiderCardActionService
                 },
                 ActionExecutions: Array.Empty<SpiderActionExecutionState>(),
                 CreatedAtUtc: now,
-                StaleAfterUtc: now.AddMinutes(8)));
+                StaleAfterUtc: now.AddMinutes(8),
+                Payload: new SpiderTacticalPayload(
+                    Workflow: "ooda",
+                    Observe: $"action:{action.ActionId}",
+                    Orient: message.Card?.Title ?? "spider-action",
+                    Decide: "queue-follow-up",
+                    Act: action.ActionId,
+                    DecisionTier: "action",
+                    SignalConfidence: message.Card?.Payload?.SignalConfidence,
+                    BudgetRemainingThisMinute: message.Card?.Payload?.BudgetRemainingThisMinute,
+                    BudgetLimitPerMinute: message.Card?.Payload?.BudgetLimitPerMinute,
+                    BudgetAllowed: true,
+                    IsStaleDraft: false,
+                    DraftState: "active")));
     }
 
     private static IReadOnlyList<string> MergeTags(IReadOnlyList<string>? existingTags, string actionId)

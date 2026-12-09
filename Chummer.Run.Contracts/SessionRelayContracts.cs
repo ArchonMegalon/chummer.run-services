@@ -1,4 +1,6 @@
-namespace Chummer.Run.Contracts.AI;
+using Chummer.Run.Contracts.Observability;
+
+namespace Chummer.Run.Contracts.Relay;
 
 public sealed record SessionEventEnvelope(
     string SessionId,
@@ -57,63 +59,104 @@ public sealed record SessionRuntimeBundleDto(
     string ContractFamily = "runtime_dtos_vnext",
     string RuntimeDtoKind = "session-runtime-bundle");
 
-[Obsolete("Use SessionEventEnvelope from session_events_vnext.")]
-public sealed record SessionOverlayEventDto(
-    string SessionId,
-    string SceneId,
-    string EventType,
-    string Payload,
-    DateTimeOffset AtUtc,
-    string EventId,
-    string? SceneRevision = null,
-    string? IdempotencyKey = null)
-{
-    public SessionEventEnvelope ToCanonical() =>
-        new(
-            SessionId,
-            SceneId,
-            EventType,
-            Payload,
-            AtUtc,
-            EventId,
-            SceneRevision,
-            IdempotencyKey);
-}
+public sealed record OfflineSyncPrepChecklistItem(
+    string ItemId,
+    string Label,
+    bool Completed = false,
+    string? Notes = null);
 
-[Obsolete("Use SessionRelayMergeResponse from session_events_vnext.")]
-public sealed record SessionRelayMergeResult(
+public sealed record OfflineSyncPrepAsset(
+    string AssetId,
+    string CampaignId,
     string SessionId,
     string SceneId,
-    int AcceptedEvents,
-    int DuplicateEvents,
-    int IgnoredEvents,
-    SessionEventProjectionDto Projection,
-    DateTimeOffset MergedAtUtc,
-    SessionRelayConvergenceDiagnostics Diagnostics);
+    string Title,
+    string Kind,
+    string Audience,
+    string? Summary,
+    string Body,
+    IReadOnlyList<string> Tags,
+    IReadOnlyList<OfflineSyncPrepChecklistItem> ChecklistItems,
+    string Status,
+    string? CreatedBy,
+    string? RuntimeFingerprint,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset UpdatedAtUtc,
+    DateTimeOffset? LastRevealedAtUtc = null,
+    string? LastRevealChannel = null,
+    int RevealCount = 0);
 
-[Obsolete("Use SessionEventProjectionDto from session_events_vnext.")]
-public sealed record SessionDeltaProjection(
+public sealed record OfflineSyncSnapshotRequest(
+    string CampaignId,
     string SessionId,
     string SceneId,
-    int Version,
-    string ProjectionFingerprint,
-    DateTimeOffset GeneratedAtUtc,
-    IReadOnlyList<SessionEventEnvelope> Events,
-    string ContractFamily = "session_events_vnext");
+    string ExportedBy,
+    string? DeviceId = null,
+    IReadOnlyList<string>? PrepAssetIds = null);
 
-[Obsolete("Use SessionRuntimeBundleDto from runtime_dtos_vnext.")]
-public sealed record SessionRuntimeBundleResponse(
+public sealed record OfflineSyncSnapshotPackage(
+    string SnapshotId,
+    string CampaignId,
     string SessionId,
     string SceneId,
-    string BundleVersion,
-    bool Ready,
-    int ProjectionVersion,
-    string ProjectionFingerprint,
-    DateTimeOffset GeneratedAtUtc,
-    IReadOnlyList<string> InvalidationSignals,
-    IReadOnlyList<string> IncludedEventTypes,
-    bool OfflineCapable,
-    string CollaborationMode,
-    IReadOnlyList<string> SupportedExchangeFormats,
-    string ContractFamily = "runtime_dtos_vnext",
-    string RuntimeDtoKind = "session-runtime-bundle");
+    string ExportedBy,
+    string? DeviceId,
+    DateTimeOffset ExportedAtUtc,
+    SessionEventProjectionDto SessionProjection,
+    SessionRuntimeBundleDto RuntimeBundle,
+    IReadOnlyList<OfflineSyncPrepAsset> PrepAssets,
+    string SessionFingerprint,
+    string PrepFingerprint,
+    string PackageHash,
+    string ContractFamily = "offline_sync_snapshot_v1");
+
+public sealed record OfflineSyncConflict(
+    string Surface,
+    string EntityId,
+    string Reason,
+    string Resolution,
+    string? LocalFingerprint = null,
+    string? RemoteFingerprint = null);
+
+public sealed record OfflineSyncSurfaceMergeResult(
+    string Surface,
+    int ImportedCount,
+    int SkippedCount,
+    IReadOnlyList<OfflineSyncConflict> Conflicts);
+
+public sealed record OfflineSyncReconcileRequest(
+    OfflineSyncSnapshotPackage Snapshot,
+    string ReconciledBy,
+    string? DeviceId = null,
+    IReadOnlyList<SessionEventEnvelope>? LocalPendingEvents = null,
+    IReadOnlyList<OfflineSyncPrepAsset>? LocalPrepAssets = null);
+
+public sealed record OfflineSyncReconcileResult(
+    string SnapshotId,
+    string SessionId,
+    string SceneId,
+    string ReconciledBy,
+    DateTimeOffset ReconciledAtUtc,
+    SessionRelayMergeResponse SessionMerge,
+    SessionRuntimeBundleDto RuntimeBundle,
+    OfflineSyncSurfaceMergeResult SessionSurface,
+    OfflineSyncSurfaceMergeResult PrepSurface,
+    IReadOnlyList<OfflineSyncConflict> Conflicts,
+    string ContractFamily = "offline_sync_snapshot_v1");
+
+public sealed record SessionLedgerSceneBackup(
+    string SessionId,
+    string SceneId,
+    IReadOnlyList<SessionEventEnvelope> Events);
+
+public sealed record SessionLedgerBackupPackage(
+    DateTimeOffset ExportedAtUtc,
+    IReadOnlyList<SessionLedgerSceneBackup> Scenes,
+    IReadOnlyList<PipelineDeadLetterEntry> DeadLetters,
+    long ProcessedEvents,
+    long AcceptedEvents,
+    long DuplicateEvents,
+    long IgnoredEvents,
+    long IdempotencyReplayCount,
+    DateTimeOffset? LastReplayAtUtc,
+    string ContractFamily = "session_state_backup_v1");

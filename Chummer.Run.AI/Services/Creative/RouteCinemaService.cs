@@ -76,7 +76,7 @@ public sealed class RouteCinemaService : IRouteCinemaService
 
         var previewJob = await _mediaRenderJobs.EnqueueAsync(
             new MediaRenderJobEnqueueRequest(
-                JobType: MediaRenderJobType.RouteCinemaPreview,
+                JobType: MediaRenderJobType.CinematicPreviewImage,
                 DeduplicationKey: $"{deduplicationKey}::preview",
                 Category: "route-cinema/preview",
                 Payload: BuildPreviewPayload(normalized, waypoints, travelSummary),
@@ -102,7 +102,7 @@ public sealed class RouteCinemaService : IRouteCinemaService
 
         var routeJob = await _mediaRenderJobs.EnqueueAsync(
             new MediaRenderJobEnqueueRequest(
-                JobType: MediaRenderJobType.RouteCinemaVideo,
+                JobType: MediaRenderJobType.CinematicVideo,
                 DeduplicationKey: $"{deduplicationKey}::video",
                 Category: "route-cinema/video",
                 Payload: routePayload,

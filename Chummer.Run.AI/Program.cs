@@ -3,6 +3,7 @@ using Chummer.Run.AI.Services.Assets;
 using Chummer.Run.AI.Services.Creative;
 using Chummer.Run.AI.Services.Lore;
 using Chummer.Run.AI.Services.Session;
+using Chummer.Run.AI.Services.Interop;
 using Chummer.Run.AI.Services.Ops;
 using Chummer.Run.AI.Services.Spider;
 using Chummer.Run.AI.Services.Transcription;
@@ -45,6 +46,9 @@ builder.Services.AddSingleton<IProviderAdapter, PeekShotGatewayAdapter>();
 builder.Services.AddSingleton<IPromptRegistry, PromptRegistry>();
 builder.Services.AddSingleton<IAiGatewayService, AiGatewayService>();
 builder.Services.AddSingleton<IAiBudgetService, AiBudgetService>();
+builder.Services.AddSingleton<ISkillToolAdapter, SessionProjectionSkillToolAdapter>();
+builder.Services.AddSingleton<ISkillToolAdapter, LoreSearchSkillToolAdapter>();
+builder.Services.AddSingleton<IGovernedSkillRuntimeService, GovernedSkillRuntimeService>();
 builder.Services.AddSingleton<IConversationStore, ConversationStore>();
 builder.Services.AddSingleton<IEvaluationStore, EvaluationStore>();
 builder.Services.AddSingleton<IAssetLifecycleService, AssetLifecycleService>();
@@ -57,8 +61,11 @@ builder.Services.AddSingleton<IShadowfeedService, ShadowfeedService>();
 builder.Services.AddSingleton<INpcMessageVideoService, NpcMessageVideoService>();
 builder.Services.AddSingleton<ISessionLedgerService, SessionLedgerService>();
 builder.Services.AddSingleton<ISessionMemoryService, SessionMemoryService>();
+builder.Services.AddSingleton<ISessionMemoryIngestionService, SessionMemoryIngestionService>();
 builder.Services.AddSingleton<ISessionRuntimeBundleService, SessionRuntimeBundleService>();
+builder.Services.AddSingleton<IOfflineSyncService, OfflineSyncService>();
 builder.Services.AddSingleton<IGmOpsBoardService, GmOpsBoardService>();
+builder.Services.AddSingleton<IInteropExportService, InteropExportService>();
 builder.Services.AddSingleton<IFastSignalDetector, FastSignalDetector>();
 builder.Services.AddSingleton<ISpiderDeepIngestionService, SpiderDeepIngestionService>();
 builder.Services.AddSingleton<IDirectorPolicyEngine, DirectorPolicyEngine>();
@@ -74,8 +81,8 @@ builder.Services.AddSingleton<INewspaperHtmlRenderer, NewspaperHtmlRenderer>();
 builder.Services.AddSingleton<INewspaperRenderService, NewspaperRenderService>();
 builder.Services.AddSingleton<CanonicalTranscriptionProvider, LocalTranscriptionProvider>();
 #pragma warning disable CS0618
-builder.Services.AddSingleton<Chummer.Run.Contracts.AI.ITranscriptionProvider>(sp =>
-    new Chummer.Run.Contracts.AI.LegacyTranscriptionProviderAdapter(sp.GetRequiredService<CanonicalTranscriptionProvider>()));
+builder.Services.AddSingleton<Chummer.Run.AI.Compatibility.ITranscriptionProvider>(sp =>
+    new Chummer.Run.AI.Compatibility.LegacyTranscriptionProviderAdapter(sp.GetRequiredService<CanonicalTranscriptionProvider>()));
 #pragma warning restore CS0618
 
 builder.Services.AddHttpClient(GatewayProviderClientNames.BrowserAct, client =>

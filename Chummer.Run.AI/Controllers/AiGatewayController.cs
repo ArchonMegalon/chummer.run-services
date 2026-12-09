@@ -19,6 +19,7 @@ public sealed class AiGatewayController : ControllerBase
     private readonly IConversationStore _conversationStore;
     private readonly IEvaluationStore _evaluationStore;
     private readonly IAiBudgetService _budget;
+    private readonly IGovernedSkillRuntimeService _skills;
     private readonly ISessionMemoryService _sessionMemory;
     private readonly ILoreService _loreService;
     private readonly IPersonaMemoryService _personaMemoryService;
@@ -29,6 +30,7 @@ public sealed class AiGatewayController : ControllerBase
         IConversationStore conversationStore,
         IEvaluationStore evaluationStore,
         IAiBudgetService budget,
+        IGovernedSkillRuntimeService skills,
         ISessionMemoryService sessionMemory,
         ILoreService loreService,
         IPersonaMemoryService personaMemoryService)
@@ -38,6 +40,7 @@ public sealed class AiGatewayController : ControllerBase
         _conversationStore = conversationStore;
         _evaluationStore = evaluationStore;
         _budget = budget;
+        _skills = skills;
         _sessionMemory = sessionMemory;
         _loreService = loreService;
         _personaMemoryService = personaMemoryService;
@@ -145,6 +148,37 @@ public sealed class AiGatewayController : ControllerBase
         }
 
         return Ok(_budget.StatusesForSession(sessionId));
+    }
+
+    [HttpGet("skills/adapters")]
+    [ProducesResponseType<IEnumerable<GovernedSkillAdapterDescriptor>>(StatusCodes.Status200OK)]
+    public ActionResult<IEnumerable<GovernedSkillAdapterDescriptor>> ListSkillAdapters()
+    {
+        return Ok(_skills.ListAdapters());
+    }
+
+    [HttpPost("skills/execute")]
+    [ProducesResponseType<GovernedSkillExecutionResult>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<GovernedSkillExecutionResult>> ExecuteSkill(
+        [FromBody] GovernedSkillExecutionRequest? request,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+        {
+            return BadRequest("Skill execution request is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.SkillId)
+            || string.IsNullOrWhiteSpace(request.SessionId)
+            || string.IsNullOrWhiteSpace(request.Purpose)
+            || string.IsNullOrWhiteSpace(request.Prompt))
+        {
+            return BadRequest("SkillId, sessionId, purpose, and prompt are required.");
+        }
+
+        var result = await _skills.ExecuteAsync(request, cancellationToken);
+        return Ok(result);
     }
 
     [HttpPost("conversations/{sessionId}/turns")]

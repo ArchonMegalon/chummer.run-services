@@ -26,6 +26,7 @@ if [[ ! -f "$CSC_DLL" || -z "$NETCORE_REF_DIR" || -z "$ASPNET_REF_DIR" || -z "$N
 fi
 
 cp Chummer.Play.Contracts/bin/Debug/net8.0/Chummer.Play.Contracts.dll "$TMP_DIR/"
+cp Chummer.Media.Contracts/bin/Debug/net8.0/Chummer.Media.Contracts.dll "$TMP_DIR/"
 cp Chummer.Run.Api/bin/Debug/net8.0/Chummer.Run.Api.dll "$TMP_DIR/"
 cp Chummer.Run.Identity/bin/Debug/net8.0/Chummer.Run.Identity.dll "$TMP_DIR/"
 cp Chummer.Run.Registry/bin/Debug/net8.0/Chummer.Run.Registry.dll "$TMP_DIR/"

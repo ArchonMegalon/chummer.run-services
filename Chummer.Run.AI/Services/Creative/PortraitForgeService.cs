@@ -136,7 +136,7 @@ public sealed class PortraitForgeService : IPortraitForgeService
             var html = RenderVariantAsset(entityId, variant, styleLine, notes, portraitDraftId, rerollParent?.PortraitDraftId);
             var job = await _mediaRenderJobs.EnqueueAsync(
                 new MediaRenderJobEnqueueRequest(
-                    JobType: MediaRenderJobType.PortraitVariant,
+                    JobType: MediaRenderJobType.PortraitImageVariant,
                     DeduplicationKey: $"{portraitDraftId}:{variant}",
                     Category: $"portrait/{entityId}",
                     Payload: html,

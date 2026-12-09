@@ -1,4 +1,4 @@
-namespace Chummer.Run.Contracts.AI;
+namespace Chummer.Run.Contracts.Docs;
 
 public sealed record RuntimeDocQuery(
     string Query,

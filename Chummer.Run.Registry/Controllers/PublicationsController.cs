@@ -1,9 +1,9 @@
-using Chummer.Run.Api.Services;
+using Chummer.Run.Registry.Services;
 using Chummer.Run.Contracts.Publication;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Net.Http.Headers;
 
-namespace Chummer.Run.Api.Controllers;
+namespace Chummer.Run.Registry.Controllers;
 
 [ApiController]
 [Route("api/v1/publications")]

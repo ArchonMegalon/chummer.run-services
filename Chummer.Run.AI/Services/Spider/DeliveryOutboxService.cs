@@ -97,7 +97,19 @@ public sealed class DeliveryOutboxService : IDeliveryOutboxService
         var now = DateTimeOffset.UtcNow;
         lock (_mutate)
         {
-            sceneList.RemoveAll(item => item.StaleAfterUtc.HasValue && item.StaleAfterUtc < now);
+            for (var index = 0; index < sceneList.Count; index++)
+            {
+                var item = sceneList[index];
+                var expired = item.StaleAfterUtc.HasValue && item.StaleAfterUtc < now;
+                var staleRevision = !string.IsNullOrWhiteSpace(currentSceneRevision)
+                    && !string.Equals(item.SceneRevision, currentSceneRevision, StringComparison.Ordinal);
+                if (!expired && !staleRevision)
+                {
+                    continue;
+                }
+
+                sceneList[index] = MarkStale(item, now, staleRevision ? "revision-mismatch" : "ttl-expired");
+            }
 
             if (string.IsNullOrWhiteSpace(currentSceneRevision))
             {
@@ -115,6 +127,8 @@ public sealed class DeliveryOutboxService : IDeliveryOutboxService
             var applicable = sceneList
                 .Where(item => !item.HiddenUntilUtc.HasValue || item.HiddenUntilUtc <= now)
                 .Where(item => string.Equals(item.SceneRevision, currentSceneRevision, StringComparison.Ordinal))
+                .Where(item => !item.StaleAfterUtc.HasValue || item.StaleAfterUtc >= now)
+                .Where(item => !string.Equals(item.Card?.Status, "stale", StringComparison.Ordinal))
                 .Select(item => new DeliveryOutboxMessage(
                     Id: item.Id,
                     SessionId: item.SessionId,
@@ -216,5 +230,30 @@ public sealed class DeliveryOutboxService : IDeliveryOutboxService
             ProjectionFingerprint: item.ProjectionFingerprint,
             CollaborationMode: item.CollaborationMode,
             Card: item.Card);
+    }
+
+    private static OutboxRecord MarkStale(OutboxRecord item, DateTimeOffset now, string reason)
+    {
+        var updatedCard = item.Card is null
+            ? null
+            : item.Card with
+            {
+                Status = "stale",
+                Payload = (item.Card.Payload ?? new SpiderTacticalPayload()) with
+                {
+                    IsStaleDraft = true,
+                    DraftState = $"stale:{reason}",
+                    BudgetAllowed = false
+                },
+                StaleAfterUtc = item.StaleAfterUtc ?? now
+            };
+
+        return item with
+        {
+            ApprovalState = string.Equals(item.ApprovalState, "approved", StringComparison.OrdinalIgnoreCase)
+                ? "approved"
+                : "stale",
+            Card = updatedCard
+        };
     }
 }

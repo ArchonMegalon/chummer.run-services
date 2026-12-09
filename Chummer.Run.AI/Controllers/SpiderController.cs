@@ -72,7 +72,7 @@ public sealed class SpiderController : ControllerBase
             }
 
             var channel = observation.Source;
-            var card = BuildCard(observation, sceneId, sceneRevision, decision, bundle);
+            var card = BuildCard(observation, fastSignal, sceneId, sceneRevision, decision, budget, bundle);
             var message = $"{decision.CardTitle}: {decision.Rationale} | signal={fastSignal?.Signal} | tier={decision.DecisionTier} | budgetRemaining={budget.RemainingThisMinute}";
             _outbox.Enqueue(new DeliveryOutboxCreateRequest(
                 SessionId: observation.SessionId,
@@ -175,12 +175,17 @@ public sealed class SpiderController : ControllerBase
 
     private static SpiderTacticalCard BuildCard(
         SpiderObservation observation,
+        FastSignal? signal,
         string sceneId,
         string sceneRevision,
         PolicyDecision decision,
+        InterruptionBudgetProfile budget,
         SessionRuntimeBundleDto bundle)
     {
         var now = DateTimeOffset.UtcNow;
+        var actionDigest = decision.SuggestedActions is { Count: > 0 }
+            ? string.Join(", ", decision.SuggestedActions.Select(item => item.ActionId))
+            : "none";
         return new SpiderTacticalCard(
             CardId: Guid.NewGuid().ToString("N"),
             SessionId: observation.SessionId,
@@ -197,7 +202,20 @@ public sealed class SpiderController : ControllerBase
             Evidence: decision.Evidence?.ToArray() ?? Array.Empty<EvidencePointer>(),
             ActionExecutions: Array.Empty<SpiderActionExecutionState>(),
             CreatedAtUtc: now,
-            StaleAfterUtc: decision.ExpireAfter.HasValue ? now.Add(decision.ExpireAfter.Value) : null);
+            StaleAfterUtc: decision.ExpireAfter.HasValue ? now.Add(decision.ExpireAfter.Value) : null,
+            Payload: new SpiderTacticalPayload(
+                Workflow: "ooda",
+                Observe: $"{observation.Source} @ {observation.ObservedAtUtc:O}",
+                Orient: decision.DeepAnalysis?.Summary ?? decision.Rationale,
+                Decide: $"{decision.Action} [{decision.InterruptionLevel}]",
+                Act: actionDigest,
+                DecisionTier: decision.DecisionTier,
+                SignalConfidence: signal?.Confidence,
+                BudgetRemainingThisMinute: budget.RemainingThisMinute,
+                BudgetLimitPerMinute: budget.LimitPerMinute,
+                BudgetAllowed: budget.Allowed,
+                IsStaleDraft: false,
+                DraftState: "active"));
     }
 
     private static string ResolveSceneId(SpiderObservation observation)
