@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Chummer.Run.Contracts.Observability;
 
 namespace Chummer.Run.Contracts.Registry;
 
@@ -183,3 +184,72 @@ public sealed record RuntimeBundleHeadListResponse(
     string SessionId,
     string SceneId,
     IReadOnlyList<RuntimeBundleHeadProjection> Heads);
+
+public sealed record HubArtifactStoreArtifactSnapshot(
+    string Id,
+    string Name,
+    HubArtifactKind Kind,
+    string Version,
+    HubArtifactState State,
+    string? Owner,
+    string? Summary,
+    string? RuntimeFingerprint,
+    string? StateReason,
+    string? SupersededByArtifactId,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset UpdatedAtUtc,
+    DateTimeOffset? LifecycleChangedAtUtc,
+    int InstallCount,
+    int ActiveRuntimeRefCount,
+    DateTimeOffset LastInstalledAtUtc,
+    IReadOnlyList<double> ReviewScores);
+
+public sealed record HubArtifactStoreRuntimeBundleArtifactSnapshot(
+    string ArtifactId,
+    string BundleFamilyId,
+    string SessionId,
+    string SceneId,
+    RuntimeBundleHeadKind Head,
+    string SourceBundleVersion,
+    string ProjectionFingerprint,
+    int ProjectionVersion,
+    bool Ready,
+    bool OfflineCapable,
+    string CollaborationMode,
+    IReadOnlyList<string> InvalidationSignals,
+    IReadOnlyList<string> IncludedEventTypes,
+    IReadOnlyList<string> SupportedExchangeFormats,
+    string? RequestedBy,
+    DateTimeOffset IssuedAtUtc,
+    string? PreviousArtifactId);
+
+public sealed record HubArtifactStoreRuntimeBundleHeadSnapshot(
+    string BundleFamilyId,
+    string SessionId,
+    string SceneId,
+    RuntimeBundleHeadKind Head,
+    string CurrentArtifactId,
+    string CurrentVersion,
+    string SourceBundleVersion,
+    string ProjectionFingerprint,
+    int ProjectionVersion,
+    bool Ready,
+    bool OfflineCapable,
+    string CollaborationMode,
+    IReadOnlyList<string> SupportedExchangeFormats,
+    DateTimeOffset IssuedAtUtc,
+    string? PreviousArtifactId);
+
+public sealed record HubArtifactStoreBackupPackage(
+    DateTimeOffset ExportedAtUtc,
+    IReadOnlyList<HubArtifactStoreArtifactSnapshot> Artifacts,
+    IReadOnlyList<HubArtifactStoreRuntimeBundleArtifactSnapshot> RuntimeBundleArtifacts,
+    IReadOnlyList<HubArtifactStoreRuntimeBundleHeadSnapshot> RuntimeBundleHeads,
+    IReadOnlyList<PipelineDeadLetterEntry> DeadLetters,
+    long UpsertCount,
+    long RuntimeIssueCount,
+    long RuntimeIssueIdempotentCount,
+    DateTimeOffset? LastRuntimeIssueReplayAtUtc,
+    long InstallCount,
+    long ReviewCount,
+    string ContractFamily = "hub_state_backup_v1");

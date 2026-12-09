@@ -1,4 +1,3 @@
-using Chummer.Run.Api.Services;
 using Microsoft.AspNetCore.Mvc;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -22,7 +21,6 @@ builder.Services
             return new BadRequestObjectResult(problem);
         };
     });
-builder.Services.AddSingleton<IPublicationWorkflowService, PublicationWorkflowService>();
 
 var app = builder.Build();
 

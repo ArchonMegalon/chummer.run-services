@@ -67,7 +67,7 @@ public sealed class PacketFactoryService : IPacketFactoryService
 
         var previewJob = await _mediaRenderJobs.EnqueueAsync(
             new MediaRenderJobEnqueueRequest(
-                JobType: MediaRenderJobType.PacketPreview,
+                JobType: MediaRenderJobType.DocumentPreviewImage,
                 DeduplicationKey: $"packet-preview::{packetId}",
                 Category: "packet/preview",
                 Payload: html,
@@ -81,7 +81,7 @@ public sealed class PacketFactoryService : IPacketFactoryService
 
         var pdfJob = await _mediaRenderJobs.EnqueueAsync(
             new MediaRenderJobEnqueueRequest(
-                JobType: MediaRenderJobType.PacketPdf,
+                JobType: MediaRenderJobType.DocumentPdf,
                 DeduplicationKey: $"packet-pdf::{packetId}",
                 Category: "packet/pdf",
                 Payload: BuildPdfPayload(packetId, request.Title, request.Subject, html, referenceText),
@@ -95,7 +95,7 @@ public sealed class PacketFactoryService : IPacketFactoryService
 
         var thumbnailJob = await _mediaRenderJobs.EnqueueAsync(
             new MediaRenderJobEnqueueRequest(
-                JobType: MediaRenderJobType.PacketThumbnail,
+                JobType: MediaRenderJobType.DocumentThumbnailImage,
                 DeduplicationKey: $"packet-thumbnail::{packetId}",
                 Category: "packet/thumbnail",
                 Payload: BuildThumbnailPayload(request.Title, request.Subject, request.SceneId),

@@ -1,4 +1,6 @@
-namespace Chummer.Run.Contracts.AI;
+using Chummer.Run.Contracts.Gateway;
+
+namespace Chummer.Run.Contracts.Spider;
 
 public enum InterruptionLevel
 {
@@ -63,6 +65,20 @@ public sealed record SpiderActionExecutionState(
     string? AuditEventId = null,
     string? Notes = null);
 
+public sealed record SpiderTacticalPayload(
+    string Workflow = "ooda",
+    string Observe = "",
+    string Orient = "",
+    string Decide = "",
+    string Act = "",
+    string DecisionTier = "fast",
+    int? SignalConfidence = null,
+    int? BudgetRemainingThisMinute = null,
+    int? BudgetLimitPerMinute = null,
+    bool BudgetAllowed = true,
+    bool IsStaleDraft = false,
+    string DraftState = "active");
+
 public sealed record PolicyDecision(
     string SessionId,
     string Action,
@@ -94,7 +110,8 @@ public sealed record SpiderTacticalCard(
     IReadOnlyList<EvidencePointer> Evidence,
     DateTimeOffset CreatedAtUtc,
     IReadOnlyList<SpiderActionExecutionState>? ActionExecutions = null,
-    DateTimeOffset? StaleAfterUtc = null);
+    DateTimeOffset? StaleAfterUtc = null,
+    SpiderTacticalPayload? Payload = null);
 
 public sealed record DeliveryOutboxMessage(
     string Id,

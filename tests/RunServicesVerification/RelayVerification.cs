@@ -1,5 +1,4 @@
 using Chummer.Run.AI.Services.Session;
-using RunAiContracts = Chummer.Run.Contracts.AI;
 
 namespace RunServicesVerification;
 
@@ -9,7 +8,7 @@ internal static class RelayVerification
     {
         var ledger = new SessionLedgerService();
         var timestamp = DateTimeOffset.Parse("2026-03-09T12:00:00+00:00");
-        var overlay = new RunAiContracts.SessionOverlayEventDto(
+        var canonical = new SessionEventEnvelope(
             SessionId: "session-ops",
             SceneId: "scene-redmond",
             EventType: "initiative-pass-started",
@@ -18,17 +17,6 @@ internal static class RelayVerification
             EventId: "evt-b",
             SceneRevision: "scene-redmond:r3",
             IdempotencyKey: "relay:002");
-        var overlayCanonical = overlay.ToCanonical();
-        var canonical = new SessionEventEnvelope(
-            SessionId: overlayCanonical.SessionId,
-            SceneId: overlayCanonical.SceneId,
-            EventType: overlayCanonical.EventType,
-            Payload: overlayCanonical.Payload,
-            AtUtc: overlayCanonical.AtUtc,
-            EventId: overlayCanonical.EventId,
-            SceneRevision: overlayCanonical.SceneRevision,
-            IdempotencyKey: overlayCanonical.IdempotencyKey,
-            ContractFamily: overlayCanonical.ContractFamily);
 
         var merge = await ledger.MergeEventsAsync(
         [

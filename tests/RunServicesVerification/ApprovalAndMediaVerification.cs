@@ -77,7 +77,7 @@ internal static class ApprovalAndMediaVerification
     private static async Task VerifyMediaJobReuseAndExpiryAsync(IMediaRenderJobService mediaJobs)
     {
         var first = await mediaJobs.EnqueueAsync(new MediaRenderJobEnqueueRequest(
-            JobType: MediaRenderJobType.PacketPreview,
+            JobType: MediaRenderJobType.DocumentPreviewImage,
             DeduplicationKey: "job:dedupe",
             Category: "packet/preview",
             Payload: "<html>preview</html>",
@@ -92,7 +92,7 @@ internal static class ApprovalAndMediaVerification
         VerificationAssert.NotNull(ready.AssetId, "Completed media jobs should carry an asset id.");
 
         var reused = await mediaJobs.EnqueueAsync(new MediaRenderJobEnqueueRequest(
-            JobType: MediaRenderJobType.PacketPreview,
+            JobType: MediaRenderJobType.DocumentPreviewImage,
             DeduplicationKey: "job:dedupe",
             Category: "packet/preview",
             Payload: "<html>preview</html>",
@@ -110,7 +110,7 @@ internal static class ApprovalAndMediaVerification
         VerificationAssert.Equal(MediaRenderJobState.Expired, expired!.State, "Expired job TTL should move completed jobs to expired.");
 
         var renewed = await mediaJobs.EnqueueAsync(new MediaRenderJobEnqueueRequest(
-            JobType: MediaRenderJobType.PacketPreview,
+            JobType: MediaRenderJobType.DocumentPreviewImage,
             DeduplicationKey: "job:dedupe",
             Category: "packet/preview",
             Payload: "<html>preview</html>",

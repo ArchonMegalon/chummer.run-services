@@ -127,7 +127,7 @@ public sealed class NewsNetworkService : INewsNetworkService
         {
             videoJob = await _mediaRenderJobs.EnqueueAsync(
                 new MediaRenderJobEnqueueRequest(
-                    JobType: MediaRenderJobType.NewsBriefVideo,
+                    JobType: MediaRenderJobType.NarrativeBriefVideo,
                     DeduplicationKey: BuildDeduplicationKey(normalized.CampaignId, normalized.SceneRevision, facts),
                     Category: "news/video",
                     Payload: BuildVideoScript(normalized.CampaignId, facts, bulletin),

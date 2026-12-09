@@ -211,6 +211,7 @@ public sealed record GatewayStatus(
     IReadOnlyList<ProviderDescriptor> RegisteredProviders,
     IReadOnlyList<PromptTemplate> PromptTemplates,
     IReadOnlyList<GatewayBudgetStatus> BudgetStatuses,
+    GatewaySelectionVisibility SelectionVisibility,
     DateTimeOffset UtcNow);
 
 public sealed record GatewayBudgetStatus(
@@ -222,6 +223,32 @@ public sealed record GatewayBudgetStatus(
     int BurstUsedThisMinute,
     bool OverMonthly,
     bool OverBurst);
+
+public sealed record ProviderSelectionStatus(
+    AiProvider Provider,
+    int TotalSelections,
+    int SuccessfulSelections,
+    int FailedSelections,
+    int BudgetRejectedSelections,
+    int FallbackSelections,
+    DateTimeOffset? LastSelectedAtUtc);
+
+public sealed record GatewayRouteAuditEntry(
+    string AuditId,
+    DateTimeOffset OccurredAtUtc,
+    string? SessionId,
+    string Purpose,
+    ProviderRouteDecision Decision,
+    bool BudgetAllowed,
+    string BudgetOutcome,
+    bool Success,
+    string? Error);
+
+public sealed record GatewaySelectionVisibility(
+    int TotalRoutes,
+    int TotalFallbackRoutes,
+    IReadOnlyList<ProviderSelectionStatus> Providers,
+    IReadOnlyList<GatewayRouteAuditEntry> RecentAudits);
 
 public sealed record GatewayRoutePreview(
     ProviderRouteRequest Request,
@@ -244,3 +271,52 @@ public sealed record GatewayConversationResult(
     string Response,
     bool Delivered,
     IReadOnlyList<string>? Evidence = null);
+
+public enum SkillApprovalClass
+{
+    Advisory,
+    Operational,
+    CanonMutation
+}
+
+public sealed record GovernedSkillToolCall(
+    string Adapter,
+    string Input);
+
+public sealed record GovernedSkillToolResult(
+    string Adapter,
+    bool Executed,
+    string Outcome,
+    string? Output,
+    string? Error = null);
+
+public sealed record GovernedSkillAdapterDescriptor(
+    string Adapter,
+    SkillApprovalClass MinimumApprovalClass,
+    string Description);
+
+public sealed record GovernedSkillExecutionRequest(
+    string SkillId,
+    string SessionId,
+    string Purpose,
+    string Prompt,
+    SkillApprovalClass ApprovalClass,
+    string RequestedBy,
+    string ApprovalState = "draft",
+    IReadOnlyList<GovernedSkillToolCall>? ToolCalls = null,
+    bool StructuredOutput = true,
+    int MaxTokens = 900,
+    string? PreferredProvider = null,
+    double Temperature = 0.2);
+
+public sealed record GovernedSkillExecutionResult(
+    string RunId,
+    string SkillId,
+    string SessionId,
+    SkillApprovalClass ApprovalClass,
+    string GovernanceOutcome,
+    bool GatewayInvoked,
+    IReadOnlyList<string> GovernanceFlags,
+    IReadOnlyList<GovernedSkillToolResult> ToolResults,
+    GatewayInvocation? Invocation,
+    DateTimeOffset ExecutedAtUtc);

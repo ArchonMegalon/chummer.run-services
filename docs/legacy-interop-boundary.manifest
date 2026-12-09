@@ -1,0 +1,2 @@
+ACTIVE_HOSTED_PROJECTS=Chummer.Play.Contracts;Chummer.Run.Contracts;Chummer.Run.Api;Chummer.Run.Identity;Chummer.Run.Registry;Chummer.Run.AI
+LEGACY_INTEROP_ROOTS=Chummer;Chummer.Api;ChummerDataViewer;ChummerHub;Plugins/ChummerHub.Client;TextblockConverter;Translator

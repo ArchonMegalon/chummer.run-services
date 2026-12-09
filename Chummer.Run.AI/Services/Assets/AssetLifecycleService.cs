@@ -1,4 +1,5 @@
 using Chummer.Media.Contracts;
+using Chummer.Run.Contracts.Observability;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
@@ -12,6 +13,7 @@ public interface IAssetLifecycleService
     IReadOnlyList<AssetCatalogItem> List();
     Task<AssetCatalogItem?> ApplyLifecycleAsync(string assetId, AssetLifecycleMutationRequest request, CancellationToken cancellationToken = default);
     AssetLifecycleSweepResult SweepExpired(DateTimeOffset? utcNow = null);
+    PipelineProjection GetApprovalPipelineProjection();
 }
 
 public sealed class AssetLifecycleService : IAssetLifecycleService
@@ -39,8 +41,14 @@ public sealed class AssetLifecycleService : IAssetLifecycleService
 
     private readonly ConcurrentDictionary<string, AssetState> _assets = new();
     private readonly ConcurrentDictionary<string, string> _assetIdsByCacheKey = new(StringComparer.Ordinal);
+    private readonly ConcurrentQueue<PipelineDeadLetterEntry> _deadLetters = new();
     private readonly object _sync = new();
     private readonly TimeSpan _defaultCacheTtl = TimeSpan.FromDays(30);
+    private long _storeCount;
+    private long _lifecycleMutations;
+    private long _replayMutations;
+    private DateTimeOffset? _lastReplayAtUtc;
+    private readonly ConcurrentDictionary<string, byte> _mutationFingerprints = new(StringComparer.Ordinal);
 
     public Task<AssetRenderResult> StoreAsync(
         string category,
@@ -108,6 +116,7 @@ public sealed class AssetLifecycleService : IAssetLifecycleService
 
             _assets[assetId] = assetState;
             _assetIdsByCacheKey[cacheKey] = assetId;
+            Interlocked.Increment(ref _storeCount);
 
             return Task.FromResult(ToRenderResult(assetState, cacheReused: false));
         }
@@ -199,6 +208,7 @@ public sealed class AssetLifecycleService : IAssetLifecycleService
                 assetState.Policy.RequiresApproval &&
                 assetState.ApprovalState != AssetApprovalState.Approved)
             {
+                EnqueueDeadLetter(assetId, "approval-required-before-persist", BuildMutationFingerprint(assetId, request));
                 throw new InvalidOperationException("Asset must be approved before it can be persisted.");
             }
 
@@ -206,11 +216,13 @@ public sealed class AssetLifecycleService : IAssetLifecycleService
             {
                 if (!assetState.Policy.AllowPersistentPinning)
                 {
+                    EnqueueDeadLetter(assetId, "pinning-not-allowed-by-policy", BuildMutationFingerprint(assetId, request));
                     throw new InvalidOperationException("Asset policy does not allow pinning.");
                 }
 
                 if (assetState.Policy.RequiresApproval && assetState.ApprovalState != AssetApprovalState.Approved)
                 {
+                    EnqueueDeadLetter(assetId, "approval-required-before-pinning", BuildMutationFingerprint(assetId, request));
                     throw new InvalidOperationException("Asset must be approved before it can be pinned.");
                 }
 
@@ -226,6 +238,8 @@ public sealed class AssetLifecycleService : IAssetLifecycleService
             assetState.StorageClass = DetermineStorageClass(assetState.Policy, assetState.RetentionState);
             assetState.StorageKey = BuildStorageKey(assetState.StorageClass, assetState.Category, assetState.AssetId, assetState.Version);
             assetState.Url = BuildSignedAssetUrl(assetState.AssetId, assetState.Version);
+            Interlocked.Increment(ref _lifecycleMutations);
+            TrackMutationReplay(assetId, request);
             return Task.FromResult<AssetCatalogItem?>(ToCatalogItem(assetState));
         }
     }
@@ -249,6 +263,36 @@ public sealed class AssetLifecycleService : IAssetLifecycleService
         }
     }
 
+    public PipelineProjection GetApprovalPipelineProjection()
+    {
+        lock (_sync)
+        {
+            var active = _assets.Values.Count(state => state.RetentionState != AssetRetentionState.Expired);
+            var approved = _assets.Values.Count(state => state.ApprovalState == AssetApprovalState.Approved);
+            var rejected = _assets.Values.Count(state => state.ApprovalState == AssetApprovalState.Rejected);
+            var drafts = _assets.Values.Count(state => state.ApprovalState == AssetApprovalState.Draft);
+            return new PipelineProjection(
+                Pipeline: "approval",
+                Observability: new PipelineObservabilityProjection(
+                    ProcessedCount: ToInt(_storeCount + _lifecycleMutations),
+                    ActiveCount: active,
+                    SucceededCount: approved,
+                    FailedCount: rejected,
+                    DuplicateCount: 0,
+                    IgnoredCount: drafts),
+                Idempotency: new PipelineIdempotencyProjection(
+                    TrackedKeys: _mutationFingerprints.Count,
+                    ReplayCount: ToInt(_replayMutations),
+                    LastReplayAtUtc: _lastReplayAtUtc),
+                Cost: new PipelineCostProjection(
+                    EstimatedUsd: 0,
+                    BudgetUnitsConsumed: 0),
+                DeadLetter: new PipelineDeadLetterProjection(
+                    Count: _deadLetters.Count,
+                    Recent: _deadLetters.Take(25).ToArray()));
+        }
+    }
+
     private bool TryGetReusableAsset(string cacheKey, out AssetState assetState)
     {
         assetState = null!;
@@ -266,6 +310,33 @@ public sealed class AssetLifecycleService : IAssetLifecycleService
         assetState = existing;
         return true;
     }
+
+    private void TrackMutationReplay(string assetId, AssetLifecycleMutationRequest request)
+    {
+        var fingerprint = BuildMutationFingerprint(assetId, request);
+        if (!_mutationFingerprints.TryAdd(fingerprint, 0))
+        {
+            Interlocked.Increment(ref _replayMutations);
+            _lastReplayAtUtc = DateTimeOffset.UtcNow;
+        }
+    }
+
+    private static string BuildMutationFingerprint(string assetId, AssetLifecycleMutationRequest request) =>
+        $"{assetId}:{request.ApprovalState?.ToString() ?? "none"}:{request.Pin?.ToString() ?? "none"}:{request.Persist?.ToString() ?? "none"}:{request.Reason ?? string.Empty}";
+
+    private void EnqueueDeadLetter(string itemId, string reason, string? fingerprint = null)
+    {
+        _deadLetters.Enqueue(new PipelineDeadLetterEntry(
+            ItemId: itemId,
+            Reason: reason,
+            OccurredAtUtc: DateTimeOffset.UtcNow,
+            Fingerprint: fingerprint));
+        while (_deadLetters.Count > 200 && _deadLetters.TryDequeue(out _))
+        {
+        }
+    }
+
+    private static int ToInt(long value) => value > int.MaxValue ? int.MaxValue : (int)value;
 
     private bool ExpireIfNeeded(AssetState assetState, DateTimeOffset now)
     {

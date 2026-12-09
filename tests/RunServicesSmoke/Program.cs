@@ -4,23 +4,24 @@ using Chummer.Run.AI.Services.Gateway;
 using Chummer.Run.AI.Services.Lore;
 using Chummer.Run.AI.Services.Newspaper;
 using Chummer.Run.AI.Services.Ops;
+using Chummer.Run.AI.Services.Interop;
 using Chummer.Run.AI.Services.Session;
 using Chummer.Run.AI.Services.Spider;
+using Chummer.Run.AI.Services.Transcription;
 using Chummer.Run.AI.Controllers;
-using Chummer.Run.Api.Controllers;
-using Chummer.Run.Api.Services;
+using Chummer.Run.Registry.Controllers;
+using Chummer.Run.Registry.Services;
 using Chummer.Play.Contracts.Gateway;
 using Chummer.Play.Contracts.Memory;
 using Chummer.Play.Contracts.Relay;
 using Chummer.Play.Contracts.Spider;
 using Chummer.Run.Contracts.AI.Newspaper;
 using Chummer.Run.Contracts.Identity;
+using Chummer.Run.Contracts.Interop;
 using Chummer.Run.Contracts.Ops;
 using Chummer.Run.Contracts.Publication;
 using Chummer.Run.Contracts.Registry;
 using Chummer.Run.Identity.Services;
-using Chummer.Run.Registry.Controllers;
-using Chummer.Run.Registry.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -49,16 +50,18 @@ using NewsItem = Chummer.Run.Contracts.Media.NewsItem;
 using NewsBriefRequest = Chummer.Run.Contracts.Media.NewsBriefRequest;
 using NpcVideoMessagePublishRequest = Chummer.Run.Contracts.Media.NpcVideoMessagePublishRequest;
 using NpcVideoMessageRequest = Chummer.Run.Contracts.Media.NpcVideoMessageRequest;
-using PacketArtifactRole = Chummer.Run.Contracts.Media.PacketArtifactRole;
-using PacketAttachmentBatchRequest = Chummer.Run.Contracts.Media.PacketAttachmentBatchRequest;
-using PacketAttachmentRequest = Chummer.Run.Contracts.Media.PacketAttachmentRequest;
-using PacketAttachmentTargetKind = Chummer.Run.Contracts.Media.PacketAttachmentTargetKind;
-using PacketFactoryRequest = Chummer.Run.Contracts.Media.PacketFactoryRequest;
+using PacketArtifactRole = Chummer.Media.Contracts.PacketArtifactRole;
+using PacketAttachmentBatchRequest = Chummer.Media.Contracts.PacketAttachmentBatchRequest;
+using PacketAttachmentRequest = Chummer.Media.Contracts.PacketAttachmentRequest;
+using PacketAttachmentTargetKind = Chummer.Media.Contracts.PacketAttachmentTargetKind;
+using PacketFactoryRequest = Chummer.Media.Contracts.PacketFactoryRequest;
 using PortraitApprovalRequest = Chummer.Run.Contracts.Media.PortraitApprovalRequest;
 using PortraitForgeRequest = Chummer.Run.Contracts.Media.PortraitForgeRequest;
-using RouteCinemaRequest = Chummer.Run.Contracts.Media.RouteCinemaRequest;
+using RouteCinemaRequest = Chummer.Media.Contracts.RouteCinemaRequest;
+using RunMemoryIngestionRequest = Chummer.Run.Contracts.Memory.SessionMemoryIngestionRequest;
 using RegistryHubInstallEvent = Chummer.Run.Contracts.Registry.HubInstallEvent;
 using RegistryHubReviewRequest = Chummer.Run.Contracts.Registry.HubReviewRequest;
+using TranscriptionRequest = Chummer.Run.Contracts.Transcription.TranscriptionRequest;
 
 await VerifyPublicationWorkflowAsync();
 VerifyPublicationControllerHardening();
@@ -66,11 +69,13 @@ VerifyIdentityWorkflow();
 VerifyRegistryWorkflow();
 VerifyRegistryControllerHardening();
 await VerifyAiGatewayWorkflowAsync();
+await VerifyGovernedSkillRuntimeWorkflowAsync();
 await VerifyNewspaperGatewayRoutingAsync();
 await VerifySessionWorkflowAsync();
 VerifySpiderWorkflow();
 VerifyLoreAndPersonaWorkflow();
 await VerifyGmOpsBoardWorkflowAsync();
+VerifyInteropWorkflow();
 await VerifyCreativeWorkflowAsync();
 
 Console.WriteLine("run-services in-process smoke passed");
@@ -99,6 +104,8 @@ async Task VerifyPublicationWorkflowAsync()
         Assert(created.State == PublicationState.PendingReview, "publication should begin in pending review");
         Assert(created.Version == 1, "new publications should start at version 1");
         Assert(!string.IsNullOrWhiteSpace(created.ConcurrencyToken), "new publications should expose a concurrency token");
+        Assert(created.ApprovalAuditTrail.Count == 1, "new publications should expose a seeded approval audit trail");
+        Assert(created.ModerationTimeline.PendingDecision == "review", "pending review publications should project review as the next decision");
 
         var staleReview = workflow.Review(created.PublicationId, new PublicationReviewRequest(
             Reviewer: "moderator.demo",
@@ -113,6 +120,22 @@ async Task VerifyPublicationWorkflowAsync()
         Assert(reviewed.Status == PublicationMutationStatus.Success, "review should succeed with a current concurrency token");
         Assert(reviewed.Publication?.State == PublicationState.Approved, "review should approve publication");
         Assert(reviewed.Publication?.Version == 2, "review should advance the publication version");
+        Assert(reviewed.Publication?.ApprovalAuditTrail.Any(entry => entry.Stage == "approval-review" && entry.Outcome == "approved" && entry.ApprovalBacked) == true, "review should append an approval-backed audit receipt");
+        Assert(reviewed.Publication?.ModerationTimeline.PendingDecision == "publish", "approved publications should project publish as the next decision");
+
+        var rejectedCreated = workflow.Submit(new PublicationSubmissionRequest(
+            ArtifactId: $"artifact_{artifactKind.ToLowerInvariant()}_reject",
+            ArtifactKind: artifactKind,
+            Title: $"Publication Reject Smoke {artifactKind}",
+            SubmittedBy: "author.demo",
+            Notes: "rejection path"));
+        var rejected = workflow.Review(rejectedCreated.PublicationId, new PublicationReviewRequest(
+            Reviewer: "moderator.demo",
+            Approved: false,
+            Notes: "not approved until legal signoff"), rejectedCreated.ConcurrencyToken);
+        Assert(rejected.Status == PublicationMutationStatus.Success, "rejected review should succeed with a current token");
+        Assert(rejected.Publication?.State == PublicationState.Rejected, "review should reject publication");
+        Assert(rejected.Publication?.ApprovalAuditTrail.Any(entry => entry.Stage == "approval-review" && entry.Outcome == "rejected") == true, "rejected review notes containing 'approved' should remain rejected in audit trail");
 
         var publishConflict = workflow.Publish(created.PublicationId, new PublicationPublishRequest(
             PublishedBy: "publisher.demo",
@@ -157,6 +180,8 @@ async Task VerifyPublicationWorkflowAsync()
         Assert(superseded.Publication?.State == PublicationState.Superseded, "moderation should supersede deprecated item");
         Assert(superseded.Publication?.SupersededByArtifactId == $"{created.ArtifactId}_v2", "superseded publications should carry replacement artifact id");
         Assert(superseded.Publication!.Events.Count == 6, "publication should keep append-only lifecycle events");
+        Assert(superseded.Publication.ApprovalAuditTrail.Count == 6, "publication should keep append-only approval audit receipts");
+        Assert(superseded.Publication.ModerationTimeline.PendingDecision == "retention-audit", "superseded publications should project retention audit follow-up");
 
         var postPublishReview = workflow.Review(created.PublicationId, new PublicationReviewRequest(
             Reviewer: "moderator.demo",
@@ -542,6 +567,88 @@ async Task VerifyAiGatewayWorkflowAsync()
     Assert(run.Passed, "prompt-lab runs should pass when all expected grounded signals are present");
     Assert(run.PassedCases == 1 && run.TotalCases == 1, "evaluation runs should report pass/fail counts");
     Assert(evaluations.TryGetRun(run.RunId)?.SuiteId == "suite_smoke", "evaluation runs should be queryable after execution");
+
+    var budgetRejected = await gateway.ExecuteRouteAsync(new ProviderRouteRequest(
+        Purpose: "coach.answer.budget-limit",
+        Prompt: render.RenderedText,
+        StructuredOutput: false,
+        MaxTokens: 300000,
+        SessionId: "session_ai",
+        PromptLineage: render.Lineage), CancellationToken.None);
+    Assert(!budgetRejected.Success, "gateway should block routes that exceed budget allowances");
+
+    var status = await gateway.GetStatusAsync();
+    Assert(status.SelectionVisibility.TotalRoutes >= 2, "gateway status should include route selection totals");
+    Assert(status.SelectionVisibility.Providers.Any(entry => entry.Provider == AiProvider.AiMagicx && entry.SuccessfulSelections >= 1), "gateway status should include successful provider selections");
+    Assert(status.SelectionVisibility.Providers.Any(entry => entry.Provider == AiProvider.AiMagicx && entry.BudgetRejectedSelections >= 1), "gateway status should include budget-rejected selections");
+    Assert(status.SelectionVisibility.RecentAudits.Count >= 2, "gateway status should include recent route audit entries");
+    Assert(status.SelectionVisibility.RecentAudits.Any(entry => !entry.BudgetAllowed && string.Equals(entry.Purpose, "coach.answer.budget-limit", StringComparison.Ordinal)), "gateway audits should include rejected budget routes");
+}
+
+async Task VerifyGovernedSkillRuntimeWorkflowAsync()
+{
+    var configuration = new ConfigurationBuilder()
+        .AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["AiGateway:Providers:AiMagicx:Enabled"] = "true",
+            ["AiGateway:MonthlyAllowance"] = "240",
+            ["AiGateway:BurstAllowancePerMinute"] = "40"
+        })
+        .Build();
+    var gateway = new AiGatewayService(
+        new ProviderRouter(configuration),
+        new IProviderAdapter[]
+        {
+            new MockProviderAdapter(AiProvider.AiMagicx, enabled: true, primaryForStructuredOutput: true)
+        },
+        new AiBudgetService(configuration),
+        new PromptRegistry());
+    var ledger = new SessionLedgerService();
+    await ledger.MergeEventsAsync(new[]
+    {
+        new SessionEventEnvelope("session_skill_smoke", "scene_skill_smoke", "objective.unresolved", "need exit route", DateTimeOffset.UtcNow, "evt_skill_1", "scene_skill_smoke:r1", "evt_skill_1")
+    });
+    var lore = new LoreService();
+    var runtime = new GovernedSkillRuntimeService(
+        gateway,
+        new ISkillToolAdapter[]
+        {
+            new SessionProjectionSkillToolAdapter(ledger),
+            new LoreSearchSkillToolAdapter(lore)
+        });
+
+    var blocked = await runtime.ExecuteAsync(
+        new GovernedSkillExecutionRequest(
+            SkillId: "skill.canonize.memory",
+            SessionId: "session_skill_smoke",
+            Purpose: "canon.mutation",
+            Prompt: "Write canon state.",
+            ApprovalClass: SkillApprovalClass.CanonMutation,
+            RequestedBy: "gm.skill"),
+        CancellationToken.None);
+    Assert(blocked.GovernanceOutcome == "approval-required", "canon-mutation skills should require explicit approval");
+    Assert(!blocked.GatewayInvoked, "blocked governed skills should not invoke the gateway");
+
+    var executed = await runtime.ExecuteAsync(
+        new GovernedSkillExecutionRequest(
+            SkillId: "skill.scene.brief",
+            SessionId: "session_skill_smoke",
+            Purpose: "coach.answer",
+            Prompt: "Summarize scene risk using tool outputs.",
+            ApprovalClass: SkillApprovalClass.Operational,
+            RequestedBy: "gm.skill",
+            ApprovalState: "approved",
+            ToolCalls: new[]
+            {
+                new GovernedSkillToolCall("session.projection", "{\"sessionId\":\"session_skill_smoke\",\"sceneId\":\"scene_skill_smoke\"}"),
+                new GovernedSkillToolCall("lore.search", "{\"query\":\"redmond\",\"scope\":\"district\",\"limit\":2}")
+            }),
+        CancellationToken.None);
+    Assert(executed.GovernanceOutcome == "executed", "approved governed skills should execute through the gateway");
+    Assert(executed.GatewayInvoked, "approved governed skills should invoke the AI gateway");
+    Assert(executed.ToolResults.Count == 2, "governed skill runtime should execute configured tool adapters");
+    Assert(executed.ToolResults.All(item => item.Executed), "registered skill tool adapters should execute successfully");
+    Assert(executed.GovernanceFlags.Contains("gateway-governed"), "governed skill runtime should annotate gateway governance");
 }
 
 async Task VerifyGmOpsBoardWorkflowAsync()
@@ -662,6 +769,81 @@ async Task VerifyGmOpsBoardWorkflowAsync()
     Assert(listPayload?.TotalCount == 2, "ops-board list endpoint should filter scene prep assets");
 }
 
+void VerifyInteropWorkflow()
+{
+    var ledger = new SessionLedgerService();
+    var outbox = new DeliveryOutboxService();
+    var ops = new GmOpsBoardService(ledger, outbox);
+    var service = new InteropExportService(ops);
+    var controller = new InteropController(service)
+    {
+        ControllerContext = new ControllerContext
+        {
+            HttpContext = new DefaultHttpContext()
+        }
+    };
+
+    var prepCreate = ops.CreatePrepAsset(new GmPrepAssetCreateRequest(
+        CampaignId: "campaign_interop_smoke",
+        SessionId: "session_interop_smoke",
+        SceneId: "scene_interop_smoke",
+        Title: "Interop smoke prep",
+        Kind: GmPrepAssetKind.Checklist,
+        Audience: GmPrepAssetAudience.GameMaster,
+        Summary: "prep surface for interop export",
+        Body: "Confirm payload integrity before import",
+        Tags: ["interop", "smoke"],
+        ChecklistItems:
+        [
+            new GmPrepChecklistItem("interop-smoke-1", "Verify round-trip provenance")
+        ],
+        SourceEventIds: Array.Empty<string>(),
+        CreatedBy: "gm.interop.smoke",
+        RuntimeFingerprint: "interop-smoke"));
+    Assert(prepCreate.AssetId.StartsWith("prep_", StringComparison.Ordinal), "interop smoke should seed prep assets for export.");
+
+    var exportResult = controller.Export(new InteropExportRequest(
+        CampaignId: "campaign_interop_smoke",
+        SessionId: "session_interop_smoke",
+        RequestedBy: "gm.interop.smoke")).Result as OkObjectResult;
+    var exported = exportResult?.Value as InteropExportPackage;
+    Assert(exported is not null, "interop export endpoint should return an export package");
+    Assert(exported!.ContractFamily == "interop_export_v1", "interop export should use the canonical family");
+    Assert(exported.Manifest.CharacterCount >= 1, "interop export should include character assets");
+    Assert(exported.Manifest.NpcCount >= 1, "interop export should include npc assets");
+    Assert(exported.Manifest.SessionCount >= 1, "interop export should include session assets");
+    Assert(exported.Manifest.EncounterCount >= 1, "interop export should include encounter assets");
+    Assert(exported.Manifest.PrepCount >= 1, "interop export should include prep assets");
+    Assert(exported.Manifest.TotalCount == exported.Assets.Count, "interop export manifest total should match exported assets");
+
+    var importResult = controller.Import(new InteropImportRequest(exported, ImportedBy: "gm.interop.smoke")).Result as OkObjectResult;
+    var imported = importResult?.Value as InteropImportResult;
+    Assert(imported is not null, "interop import endpoint should return an import payload");
+    Assert(imported!.ImportedCount == exported.Manifest.TotalCount, "interop import should accept untampered exports");
+    Assert(imported.RejectedCount == 0, "interop import should not reject untampered exports");
+    Assert(imported.ProvenanceRoundTrip, "interop import should preserve provenance round-trip");
+
+    var roundTripResult = controller.RoundTrip(new InteropRoundTripRequest(
+        Export: new InteropExportRequest(
+            CampaignId: "campaign_interop_smoke",
+            SessionId: "session_interop_smoke",
+            RequestedBy: "gm.interop.smoke"),
+        ImportedBy: "gm.interop.smoke")).Result as OkObjectResult;
+    var roundTrip = roundTripResult?.Value as InteropRoundTripResult;
+    Assert(roundTrip is not null, "interop round-trip endpoint should return a round-trip payload");
+    Assert(roundTrip!.ProvenanceRoundTrip, "interop round-trip should preserve provenance");
+    Assert(roundTrip.ExportPackage.Assets.All(asset => asset.Provenance.RoundTripId == roundTrip.RoundTripId), "interop round-trip id should remain stable across exported assets");
+
+    var tamperedAssets = roundTrip.ExportPackage.Assets.ToArray();
+    tamperedAssets[0] = tamperedAssets[0] with { PayloadJson = tamperedAssets[0].PayloadJson + " " };
+    var tamperedPackage = roundTrip.ExportPackage with { Assets = tamperedAssets };
+    var tamperedImportResult = controller.Import(new InteropImportRequest(tamperedPackage, ImportedBy: "gm.interop.smoke")).Result as OkObjectResult;
+    var tamperedImport = tamperedImportResult?.Value as InteropImportResult;
+    Assert(tamperedImport is not null, "interop import should still return a payload when detecting tampering");
+    Assert(tamperedImport!.RejectedCount >= 1, "interop import should reject tampered assets");
+    Assert(!tamperedImport.ProvenanceRoundTrip, "interop import should report failed provenance round-trip on tampering");
+}
+
 async Task VerifyNewspaperGatewayRoutingAsync()
 {
     var configuration = new ConfigurationBuilder()
@@ -736,7 +918,11 @@ async Task VerifySessionWorkflowAsync()
 {
     var ledger = new SessionLedgerService();
     var runtimeBundles = new SessionRuntimeBundleService(ledger);
+    var outbox = new DeliveryOutboxService();
+    var ops = new GmOpsBoardService(ledger, outbox);
+    var offlineSync = new OfflineSyncService(ledger, runtimeBundles, ops);
     var memory = new SessionMemoryService(ledger);
+    var memoryIngestion = new SessionMemoryIngestionService(memory, new LocalTranscriptionProvider());
     var now = DateTimeOffset.UtcNow;
 
     var merge = await ledger.MergeEventsAsync(new[]
@@ -777,6 +963,40 @@ async Task VerifySessionWorkflowAsync()
     var cachedBundle = runtimeBundles.ResolveBundle("session_demo", "scene_01");
     Assert(cachedBundle.GeneratedAtUtc == bundle.GeneratedAtUtc, "runtime bundle timestamps should remain stable while the projection is unchanged");
 
+    var prep = ops.CreatePrepAsset(new GmPrepAssetCreateRequest(
+        CampaignId: "campaign_demo",
+        SessionId: "session_demo",
+        SceneId: "scene_01",
+        Title: "Offline smoke prep",
+        Kind: GmPrepAssetKind.Checklist,
+        Audience: GmPrepAssetAudience.GameMaster,
+        Summary: "portable collaboration prep",
+        Body: "validate offline sync",
+        ChecklistItems:
+        [
+            new GmPrepChecklistItem("sync-1", "Export snapshot", true)
+        ],
+        CreatedBy: "gm.demo"));
+
+    var snapshot = offlineSync.CreateSnapshot(new OfflineSyncSnapshotRequest(
+        CampaignId: "campaign_demo",
+        SessionId: "session_demo",
+        SceneId: "scene_01",
+        ExportedBy: "gm.demo",
+        DeviceId: "tablet-smoke"));
+    Assert(snapshot.ContractFamily == "offline_sync_snapshot_v1", "offline sync snapshot should use canonical family");
+    Assert(snapshot.PrepAssets.Any(item => item.AssetId == prep.AssetId), "offline sync snapshot should include prep assets for collaboration surfaces");
+
+    var reconcile = await offlineSync.ReconcileAsync(new OfflineSyncReconcileRequest(
+        Snapshot: snapshot,
+        ReconciledBy: "gm.demo",
+        LocalPendingEvents:
+        [
+            new SessionEventEnvelope("session_demo", "scene_01", "offline.note", "cached", now.AddSeconds(8), "evt_04", "rev-01", "evt_04")
+        ]));
+    Assert(reconcile.SessionMerge.AcceptedEvents >= 1, "offline reconcile should import local pending events");
+    Assert(reconcile.RuntimeBundle.OfflineCapable, "offline reconcile should resolve an offline-capable runtime bundle");
+
     var draft = memory.Draft(new SessionMemoryDraftRequest(
         SessionId: "session_demo",
         SceneId: "scene_01",
@@ -803,6 +1023,23 @@ async Task VerifySessionWorkflowAsync()
     Assert(draft.ProposedCanonTargets.Contains("canon.unresolved-thread.v1"), "session memory drafts should advertise unresolved-thread canon write-back targets");
     Assert(draft.ProposedCanonTargets.Contains("canon.relationship-change.v1"), "session memory drafts should advertise relationship-change canon write-back targets");
     Assert(draft.ProposedCanonTargets.Contains("canon.memory-candidate.v1"), "session memory drafts should advertise memory-candidate canon write-back targets");
+
+    var ingested = await memoryIngestion.IngestAsync(new RunMemoryIngestionRequest(
+        CampaignId: "campaign_demo",
+        PrincipalId: "gm.demo",
+        SessionId: "session_demo",
+        SceneId: "scene_01",
+        Notes: "ingest through transcription seam",
+        Transcription: new TranscriptionRequest(
+            Source: "GM: unresolved lead remains open",
+            MimeType: "text/plain",
+            LanguageHint: "en",
+            PreserveSpeakerTurns: true)));
+
+    Assert(ingested.CampaignId == "campaign_demo", "session memory ingestion should preserve campaign scope");
+    Assert(ingested.PrincipalId == "gm.demo", "session memory ingestion should preserve principal scope");
+    Assert(ingested.Transcription.Accepted, "session memory ingestion should call the transcription provider seam");
+    Assert(ingested.Draft.TimelineEntries.Any(entry => entry.SourceKind == "transcript"), "session memory ingestion should feed transcript lines into draft outputs");
 }
 
 void VerifySpiderWorkflow()
@@ -871,6 +1108,12 @@ void VerifySpiderWorkflow()
     Assert(message.Card.Actions.Any(action => action.ActionId == "prep-matrix-exit"), "spider cards should expose one-tap tactical actions");
     Assert(message.Card.Actions.Any(action => action.ActionId == "reveal-threat"), "deep Spider routing should preserve threat reveal actions");
     Assert(message.Card.Evidence.Any(pointer => pointer.Kind == "observation"), "spider cards should carry provenance pointers");
+    Assert(message.Card.Payload is not null, "spider cards should include structured tactical payload metadata");
+    Assert(message.Card.Payload!.Workflow == "ooda", "spider tactical payload should use the OODA workflow marker");
+    Assert(message.Card.Payload.DecisionTier == "deep", "spider tactical payload should preserve decision tier");
+    Assert(message.Card.Payload.BudgetLimitPerMinute >= 1, "spider tactical payload should include interruption budget limit");
+    Assert(message.Card.Payload.BudgetRemainingThisMinute >= 0, "spider tactical payload should include remaining interruption budget");
+    Assert(!message.Card.Payload.IsStaleDraft, "new spider tactical cards should start active");
     Assert(message.Content.Contains("tier=deep", StringComparison.Ordinal), "spider outbox payload should note the deep-decision tier");
 
     var prepResult = controller.ExecuteAction(
@@ -938,6 +1181,42 @@ void VerifySpiderWorkflow()
     var actionMessages = outbox.GetForScene("session_spider", "dockside", "rev-7");
     Assert(actionMessages.Count == 3, "spider action follow-ups should stay inside the scene outbox flow");
     Assert(actionMessages.Count(item => item.Card?.Tags.Contains("action-follow-up", StringComparer.Ordinal) == true) == 2, "follow-up spider actions should be represented as outbox cards");
+
+    outbox.Enqueue(new DeliveryOutboxCreateRequest(
+        SessionId: "session_spider",
+        SceneId: "dockside",
+        SceneRevision: "rev-8",
+        Channel: "ops-board",
+        Content: "manual test card for rev-8",
+        ApprovalState: "pending",
+        AutonomyMode: "Tactical",
+        Ttl: TimeSpan.FromMinutes(8),
+        Card: new SpiderTacticalCard(
+            CardId: Guid.NewGuid().ToString("N"),
+            SessionId: "session_spider",
+            SceneId: "dockside",
+            SceneRevision: "rev-8",
+            CardKind: "tactical-note",
+            Title: "Revision 8 note",
+            Summary: "new revision note",
+            InterruptionLevel: InterruptionLevel.Tactical,
+            Status: "pending",
+            ProjectionFingerprint: "manual",
+            Tags: ["test"],
+            Actions: Array.Empty<SpiderTacticalAction>(),
+            Evidence: Array.Empty<EvidencePointer>(),
+            CreatedAtUtc: DateTimeOffset.UtcNow,
+            ActionExecutions: Array.Empty<SpiderActionExecutionState>(),
+            StaleAfterUtc: DateTimeOffset.UtcNow.AddMinutes(8),
+            Payload: new SpiderTacticalPayload(DecisionTier: "test"))));
+
+    var revisionEightMessages = outbox.GetForScene("session_spider", "dockside", "rev-8");
+    Assert(revisionEightMessages.Count >= 1, "revision switch should project active messages for the newer scene revision");
+    var olderRevisionMessages = outbox.GetForScene("session_spider", "dockside", "rev-7");
+    Assert(olderRevisionMessages.Count == 0, "stale revision drafts should be invalidated from active outbox views");
+    var staleOriginal = outbox.GetById(message.Id);
+    Assert(staleOriginal?.Card?.Status == "stale", "older revision spider cards should be marked stale after invalidation");
+    Assert(staleOriginal?.Card?.Payload?.IsStaleDraft == true, "stale invalidation should mark tactical payload stale state");
 }
 
 void VerifyLoreAndPersonaWorkflow()
@@ -994,7 +1273,9 @@ void VerifyLoreAndPersonaWorkflow()
     Assert(loreLensResult.Retrieved == 1, "lore lens should default to approved-only retrieval");
     Assert(loreLensResult.Matches[0].Chunk.ChunkId == "chunk_redmond_matrix", "lore lens should return the approved vector match first");
     Assert(loreLensResult.Matches[0].MatchedTerms.Contains("matrix", StringComparer.OrdinalIgnoreCase), "lore lens should expose matched vector terms");
+    Assert(loreLensResult.RuntimeFingerprint == $"lore-lens:{loreLensResult.VectorProfile}", "lore lens should expose a runtime fingerprint");
     Assert(loreLensResult.PackProfileIds.Contains("pack_redmond", StringComparer.OrdinalIgnoreCase), "lore lens should project matched pack profile ids");
+    Assert(loreLensResult.SourcePointers.Contains("grid_index#chunk_redmond_matrix", StringComparer.OrdinalIgnoreCase), "lore lens should expose source pointers for matched chunks");
     Assert(loreLensResult.Matches[0].Evidence.Any(pointer => pointer.Kind == "lore-chunk"), "lore lens should surface retrieval evidence pointers");
 
     lore.Upsert("session_demo", new PersonaMemoryCard(
